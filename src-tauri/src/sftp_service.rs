@@ -8,7 +8,7 @@ use crate::proto::ssh::{Mode, SshClient, connect_client};
 use crate::proto::{Ctx, Event};
 use crate::security::is_safe_file_name;
 use crate::store::Store;
-use crate::util::{expand_tilde, home, resolve};
+use crate::util::{Incoming, expand_tilde, home, resolve, skipped};
 use anyhow::{Result, anyhow, bail};
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
@@ -62,7 +62,8 @@ impl Remote for Sftp {
         Box::pin(async move {
             let total = self.0.metadata(remote).await?.size.unwrap_or(0);
             let mut src = self.0.open(remote).await?;
-            let mut dst = tokio::fs::File::create(local).await?;
+            let incoming = Incoming::new(local)?;
+            let mut dst = tokio::fs::File::create_new(&incoming.tmp).await?;
             let mut buf = vec![0u8; 64 * 1024];
             let mut done = 0u64;
             loop {
@@ -75,6 +76,8 @@ impl Remote for Sftp {
                 step(done, total);
             }
             dst.flush().await?;
+            drop(dst);
+            incoming.finish()?;
             Ok(())
         })
     }
@@ -112,7 +115,7 @@ impl SftpService {
                 bus.request("prompt", req)
             }),
         };
-        let (ev, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let (ev, mut rx) = crate::proto::events();
         {
             let me = self.clone();
             let sid = sftp_id.to_string();
@@ -249,7 +252,14 @@ impl SftpService {
     pub async fn local_op(op: &str, a: &str, b: &str) -> Result<()> {
         match op {
             "mkdir" => tokio::fs::create_dir_all(a).await?,
-            "rename" => tokio::fs::rename(a, b).await?,
+            "rename" => {
+                // Renaming would silently replace a file that has the new name. (Changing only
+                // upper/lower case names the same file on macOS and Windows.)
+                if tokio::fs::symlink_metadata(b).await.is_ok() && std::fs::canonicalize(a).ok() != std::fs::canonicalize(b).ok() {
+                    bail!("\"{b}\" already exists");
+                }
+                tokio::fs::rename(a, b).await?
+            }
             "delete" => {
                 let m = tokio::fs::symlink_metadata(a).await;
                 match m {
@@ -264,7 +274,22 @@ impl SftpService {
     }
 
     /// Download a remote file or directory tree. Reports progress via sftp:progress events.
-    pub fn download<'a>(&'a self, id: &'a str, transfer_id: &'a Value, remote: &'a str, local_dir: &'a Path) -> BoxFuture<'a, Result<String>> {
+    pub async fn download(&self, id: &str, transfer_id: &Value, remote: &str, local_dir: &Path) -> Result<String> {
+        let problems = Mutex::new(Vec::new());
+        let r = self.download_item(id, transfer_id, remote, local_dir, &problems).await?;
+        skipped(&problems.into_inner())?;
+        Ok(r)
+    }
+
+    /// Items inside a folder that can't be read are noted in `problems` and skipped.
+    fn download_item<'a>(
+        &'a self,
+        id: &'a str,
+        transfer_id: &'a Value,
+        remote: &'a str,
+        local_dir: &'a Path,
+        problems: &'a Mutex<Vec<String>>,
+    ) -> BoxFuture<'a, Result<String>> {
         Box::pin(async move {
             let sftp = self.remote(id)?;
             let name = posix_basename(remote);
@@ -281,7 +306,11 @@ impl SftpService {
                     if !is_safe_file_name(&child) {
                         continue; // skip entries a hostile server crafted
                     }
-                    self.download(id, transfer_id, &posix_join(remote, &child), &target).await?;
+                    let path = posix_join(remote, &child);
+                    if let Err(e) = self.download_item(id, transfer_id, &path, &target, problems).await {
+                        self.remote(id)?; // the connection is gone: stop
+                        problems.lock().push(format!("{path}: {e}"));
+                    }
                 }
                 return Ok(target.to_string_lossy().into_owned());
             }
@@ -295,7 +324,21 @@ impl SftpService {
         })
     }
 
-    pub fn upload<'a>(&'a self, id: &'a str, transfer_id: &'a Value, local: &'a Path, remote_dir: &'a str) -> BoxFuture<'a, Result<String>> {
+    pub async fn upload(&self, id: &str, transfer_id: &Value, local: &Path, remote_dir: &str) -> Result<String> {
+        let problems = Mutex::new(Vec::new());
+        let r = self.upload_item(id, transfer_id, local, remote_dir, &problems).await?;
+        skipped(&problems.into_inner())?;
+        Ok(r)
+    }
+
+    fn upload_item<'a>(
+        &'a self,
+        id: &'a str,
+        transfer_id: &'a Value,
+        local: &'a Path,
+        remote_dir: &'a str,
+        problems: &'a Mutex<Vec<String>>,
+    ) -> BoxFuture<'a, Result<String>> {
         Box::pin(async move {
             let sftp = self.raw(id)?;
             let name = local.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -309,7 +352,10 @@ impl SftpService {
                     children.push(e.path());
                 }
                 for c in children {
-                    self.upload(id, transfer_id, &c, &target).await?;
+                    if let Err(e) = self.upload_item(id, transfer_id, &c, &target, problems).await {
+                        self.remote(id)?; // the connection is gone: stop
+                        problems.lock().push(format!("{}: {e}", c.display()));
+                    }
                 }
                 return Ok(target);
             }

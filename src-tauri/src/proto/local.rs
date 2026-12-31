@@ -71,7 +71,7 @@ pub fn spawn_pty(program: &str, args: &[String], cwd: &str, term: &str, cols: u1
             match reader.read(&mut buf) {
                 Ok(0) | Err(_) => break,
                 Ok(n) => {
-                    let _ = ev_r.send(Event::Data(buf[..n].to_vec()));
+                    ev_r.data_blocking(buf[..n].to_vec());
                 }
             }
         }
@@ -119,7 +119,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn runs_a_shell_in_a_pty() {
-        let (ev, mut rx) = mpsc::unbounded_channel();
+        let (ev, mut rx) = crate::proto::events();
         let conn = connect(&json!({ "local": { "shell": "/bin/sh", "args": "-i" } }), 80, 24, ev).unwrap();
         conn.write(b"echo hello-$((40+2))\nexit\n".to_vec());
         let mut out = Vec::new();

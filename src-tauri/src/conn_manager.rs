@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Semaphore, mpsc, oneshot};
 
 /// Chars of recent output kept for expect/WaitForString matching.
 const MATCH_WINDOW: usize = 8192;
@@ -89,6 +89,8 @@ struct TabState {
     logon: Option<usize>,
     last_input: Instant,
     pending: String,
+    /// Bytes of output behind `pending`, given back to `flow` when shown.
+    pending_bytes: usize,
     auto_login: Option<AutoLogin>,
     raw: Option<mpsc::UnboundedSender<Vec<u8>>>,
     z_tail: Vec<u8>,
@@ -99,6 +101,7 @@ pub struct Tab {
     pub id: String,
     pub session: Value,
     generation: u64,
+    flow: Arc<Semaphore>,
     st: Mutex<TabState>,
 }
 
@@ -115,7 +118,7 @@ pub struct Manager {
 }
 
 fn decoder_for(encoding: &str) -> encoding_rs::Decoder {
-    encoding_rs::Encoding::for_label(encoding.as_bytes()).unwrap_or(encoding_rs::UTF_8).new_decoder()
+    encoding_rs::Encoding::for_label(encoding.as_bytes()).unwrap_or(encoding_rs::UTF_8).new_decoder_with_bom_removal()
 }
 
 fn decode(dec: &mut encoding_rs::Decoder, bytes: &[u8], last: bool) -> String {
@@ -168,9 +171,11 @@ impl Manager {
         if !proto::PROTOCOLS.contains(&protocol.as_str()) {
             bail!("Unknown protocol {protocol}");
         }
+        let (ev_tx, ev_rx, flow) = proto::events_with_flow();
         let t = Arc::new(Tab {
             id: tab_id.to_string(),
             generation: self.seq.fetch_add(1, Ordering::SeqCst),
+            flow,
             st: Mutex::new(TabState {
                 conn: None,
                 state: "idle".into(),
@@ -182,6 +187,7 @@ impl Manager {
                 logon: None,
                 last_input: Instant::now(),
                 pending: String::new(),
+                pending_bytes: 0,
                 auto_login: None,
                 raw: None,
                 z_tail: Vec::new(),
@@ -191,7 +197,6 @@ impl Manager {
         });
         self.tabs.lock().insert(tab_id.to_string(), t.clone());
 
-        let (ev_tx, ev_rx) = mpsc::unbounded_channel();
         self.spawn_events(t.clone(), ev_rx, session_ref.clone());
         let bus = self.bus.clone();
         let tid = tab_id.to_string();
@@ -282,22 +287,28 @@ impl Manager {
     }
 
     fn flush(&self, t: &Tab) {
-        let out = {
+        let (out, bytes) = {
             let mut st = t.st.lock();
             if let Some(log) = st.log.as_mut() {
                 let _ = log.file.flush();
             }
-            std::mem::take(&mut st.pending)
+            (std::mem::take(&mut st.pending), std::mem::take(&mut st.pending_bytes))
         };
-        if !out.is_empty() {
-            self.bus.send("conn:data", vec![json!(t.id), json!(out)]);
+        if out.is_empty() {
+            t.flow.add_permits(bytes);
+        } else {
+            self.bus.send("conn:data", vec![json!(t.id), json!(out), json!(bytes)]);
         }
     }
 
     /// Returns true when the connection closed.
     fn handle_event(self: &Arc<Self>, t: &Arc<Tab>, e: Event, session_ref: &Value) -> bool {
         match e {
-            Event::Data(d) => self.on_data(t, d),
+            Event::Data(d) => {
+                let n = d.len().min(proto::FLOW_LIMIT);
+                self.on_data(t, d);
+                t.st.lock().pending_bytes += n;
+            }
             Event::Info(m) => {
                 self.flush(t);
                 self.info(&t.id, &m, 90);
@@ -310,7 +321,7 @@ impl Manager {
             }
             Event::Close => {
                 self.flush(t);
-                self.on_close(t);
+                self.on_close(t, true);
                 return true;
             }
         }
@@ -449,13 +460,14 @@ impl Manager {
         t.st.lock().anti_idle = Some(task);
     }
 
-    fn on_close(&self, t: &Arc<Tab>) {
+    fn on_close(&self, t: &Arc<Tab>, dropped: bool) {
         if !self.is_current(t) {
             return;
         }
         self.finish_tab(t);
         let was_connected = t.st.lock().state == "connected";
-        let reconnect = if was_connected && at(&t.session, &["reconnect", "enabled"]) == true { num_at(&t.session, &["reconnect", "delay"], 5.0) } else { 0.0 };
+        let reconnect =
+            if dropped && was_connected && at(&t.session, &["reconnect", "enabled"]) == true { num_at(&t.session, &["reconnect", "delay"], 5.0) } else { 0.0 };
         self.set_state(t, "disconnected", json!({ "reconnect": reconnect }));
         if was_connected {
             self.info(&t.id, &format!("Disconnected ({})", chrono::Local::now().format("%-I:%M:%S %p")), 33);
@@ -499,6 +511,14 @@ impl Manager {
         true
     }
 
+    /// The page has drawn this much output.
+    pub fn ack(&self, tab_id: &str, bytes: usize) {
+        if let Some(t) = self.get(tab_id) {
+            // Never above the limit, whatever the page says (or an earlier connection still owed).
+            t.flow.add_permits(bytes.min(proto::FLOW_LIMIT.saturating_sub(t.flow.available_permits())));
+        }
+    }
+
     pub fn resize(&self, tab_id: &str, cols: u16, rows: u16) {
         if let Some(t) = self.get(tab_id) {
             let st = t.st.lock();
@@ -519,12 +539,13 @@ impl Manager {
     pub fn close(&self, tab_id: &str, silent: bool) {
         let Some(t) = self.get(tab_id) else { return };
         let conn = t.st.lock().conn.take();
+        t.flow.close(); // nobody waits for the screen any more
         if silent {
-            self.tabs.lock().remove(tab_id);
             self.finish_tab(&t);
+            self.tabs.lock().remove(tab_id);
         } else {
-            // As if the connection closed by itself: the page shows "Disconnected".
-            self.on_close(&t);
+            // The page shows "Disconnected". The user asked for it, so there is no automatic reconnect.
+            self.on_close(&t, false);
             self.tabs.lock().remove(tab_id);
         }
         if let Some(c) = conn {
@@ -657,6 +678,14 @@ impl Manager {
             }
             st.waiters.insert(id, Waiter { patterns, buf: String::new(), tx: Some(tx) });
         }
+        // A cancelled script drops this wait halfway: don't keep matching for it.
+        struct Forget<'a>(&'a Tab, u64);
+        impl Drop for Forget<'_> {
+            fn drop(&mut self) {
+                self.0.st.lock().waiters.remove(&self.1);
+            }
+        }
+        let _forget = Forget(&t, id);
         let r = if timeout_ms > 0 {
             match tokio::time::timeout(Duration::from_millis(timeout_ms), rx).await {
                 Ok(r) => r.ok(),

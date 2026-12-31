@@ -2,6 +2,44 @@
 
 All notable changes to TermCraft are documented here. This project uses [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] — 2026-12-31
+
+### Fixed
+- SSH sessions without a key file now try the default keys in `~/.ssh` (`id_rsa`, `id_ecdsa`, `id_ed25519`), as `ssh` does. Servers that only allow key login used to refuse the connection right after the cipher appeared in the status bar.
+- When a login fails, the message says which methods the server accepts.
+- A brief "No route to host" is retried before a connection fails, and on macOS the message explains the Local Network permission.
+- SFTP tabs connect when opened (they stayed at "connecting" until Reconnect was pressed), and big files no longer time out on slow links.
+- Ctrl+C stops a flood of output at once: programs now wait for the screen instead of running far ahead of it, and typing never waits behind output.
+- Logins that ask for a password and then a one-time code work with a saved password, and a wrong password is asked for again on servers that use keyboard-interactive login.
+- Servers and network devices that only offer NIST ECDH, larger Diffie-Hellman groups or HMAC-SHA1 connect again.
+- When an SSH connection drops, the terminal says why.
+- Automatic reconnect keeps trying while the host is down, and no longer reconnects after you choose Disconnect.
+- Failed or cancelled downloads (SFTP, SCP, XMODEM) keep the file they would have replaced. One unreadable file or broken link no longer stops a whole folder transfer.
+- A damaged sessions, settings or known hosts file is set aside with a warning instead of being overwritten.
+- Imported sessions keep their jump host or tunnel. Exporting with passwords fails with a message if the keychain can't be read.
+- Deleting or renaming in an SFTP tab acts on the folder that was shown when you chose it, and renaming never replaces another local file.
+- Dragging tabs, sessions, buttons and SFTP files works on every system, and files dropped from the system land where they were dropped on Retina screens.
+- Pressing Close twice no longer drops another tab. Renamed tabs keep their name. New tabs use the current zoom.
+- The terminal size is right after resizing the window during login.
+- Pasting into a slow serial console no longer disconnects it, and Reconnect waits for the port to be free.
+- Hosts with unreachable IPv6 addresses connect over IPv4 without a long wait.
+- Jump hosts that form a circle give an error instead of crashing TermCraft.
+- "Send Keystrokes to All Tabs" sends only what you type, not terminals' automatic replies.
+- Installing an SSH key works when the server's `authorized_keys` has no final line break.
+- Cancel Running Scripts also stops scripts that are waiting for output, and programs they started.
+- Undo, Redo and Cut work in text fields on macOS. Quick Connect is ⌘N there (⌘Q quits).
+- Text files that aren't UTF-8 can be sent and imported.
+- Keystrokes typed very quickly could still arrive out of order.
+
+### Security
+- Imported sessions could run commands in a local shell (logon actions, anti-idle text), write what a server sends to any file (log path), or turn on agent, X11 and port forwarding. These are now cleared or turned off on import.
+- An SSH server could open an X11 channel to your display even with X11 forwarding off. It is now refused.
+- SCP wildcard downloads accept only names that match the pattern.
+- Line breaks in an RDP host, user or domain can no longer add settings to the `.rdp` file.
+- With X11 forwarding on, a server must present the cookie it was given; your display's real cookie is never sent to it.
+- Received files never replace an existing `.part` file, and temporary `.rdp` files use an unguessable folder.
+- Updated russh, rsa, rquickjs, tokio, serde_json and other libraries with published security advisories.
+
 ## [0.3.0] — 2026-10-20
 
 ### Changed — rewritten in Rust

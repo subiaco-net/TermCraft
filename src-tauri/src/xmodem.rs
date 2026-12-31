@@ -314,6 +314,16 @@ async fn read_block(rd: &mut Reader, crc: bool, ms: u64) -> Result<Option<Block>
     Ok(Some(if ok { Block::Data(num, data.to_vec()) } else { Block::Bad }))
 }
 
+/// The text of a YMODEM/ZMODEM file header: UTF-8, or Latin-1 from older devices.
+pub fn header_text(data: &[u8]) -> String {
+    String::from_utf8(data.to_vec()).unwrap_or_else(|_| data.iter().map(|&b| b as char).collect())
+}
+
+/// The partial download next to `file`.
+pub fn part_path(file: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.part", file.display()))
+}
+
 /// A local file name for a received file: safe, inside dir, never overwriting.
 pub fn target_path(dir: &Path, name: &str) -> PathBuf {
     let name = if name.is_empty() { "received.bin".to_string() } else { name.replace('\\', "/") };
@@ -326,7 +336,9 @@ pub fn target_path(dir: &Path, name: &str) -> PathBuf {
     let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
     let stem = if ext.is_empty() { base.clone() } else { base[..base.len() - ext.len()].to_string() };
     let mut i = 1;
-    while file.exists() {
+    // Links count as taken too, even broken ones: writing to one would write where it points.
+    let taken = |p: &Path| p.symlink_metadata().is_ok();
+    while taken(&file) || taken(&part_path(&file)) {
         file = dir.join(format!("{stem} ({i}){ext}"));
         i += 1;
     }
@@ -442,9 +454,9 @@ async fn receive_inner(
     let mut saved = Vec::new();
     if protocol != "ymodem" {
         let file = target_path(dir, name);
-        let part = PathBuf::from(format!("{}.part", file.display()));
+        let part = part_path(&file);
         *tmp = Some(part.clone());
-        let mut fh = tokio::fs::File::create(&part).await?;
+        let mut fh = tokio::fs::File::create_new(&part).await?;
         let crc = start_receive(rd, true).await?;
         let mut data = Vec::new();
         receive_data(rd, crc, Out::Mem(&mut data), None, progress, &base_name(&file), false).await?;
@@ -466,7 +478,7 @@ async fn receive_inner(
         let b0 = read_block(rd, true, 10000).await?;
         let Some(Block::Data(0, data)) = b0 else { bail!("Expected a YMODEM header block") };
         rd.write(&[ACK]);
-        let text: String = data.iter().map(|&b| b as char).collect();
+        let text = header_text(&data);
         let mut parts = text.splitn(2, '\0');
         let raw_name = parts.next().unwrap_or("").to_string();
         if raw_name.is_empty() {
@@ -475,9 +487,9 @@ async fn receive_inner(
         let meta = parts.next().unwrap_or("");
         let size = meta.split('\0').next().unwrap_or("").split(' ').next().unwrap_or("").parse::<u64>().ok();
         let file = target_path(dir, &raw_name);
-        let part = PathBuf::from(format!("{}.part", file.display()));
+        let part = part_path(&file);
         *tmp = Some(part.clone());
-        let mut fh = tokio::fs::File::create(&part).await?;
+        let mut fh = tokio::fs::File::create_new(&part).await?;
         rd.write(&[CRC_C]);
         receive_data(rd, true, Out::File(&mut fh), size, progress, &base_name(&file), true).await?;
         fh.flush().await?;
@@ -492,6 +504,20 @@ async fn receive_inner(
 #[cfg(test)]
 pub mod tests {
     use super::*;
+
+    #[test]
+    fn received_files_never_replace_anything() {
+        let dir = crate::store::tests::tmp("target-path");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(target_path(&dir, "a.txt"), dir.join("a.txt"));
+        std::fs::write(dir.join("a.txt.part"), "mine").unwrap();
+        assert_eq!(target_path(&dir, "a.txt"), dir.join("a (1).txt"));
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.join("missing"), dir.join("b.txt")).unwrap();
+            assert_eq!(target_path(&dir, "b.txt"), dir.join("b (1).txt"));
+        }
+    }
 
     /// Two connected ends of a serial line; side A can corrupt one byte of its Nth large packet.
     /// `count_all`: number every write (ZMODEM tests) or only the large ones (XMODEM tests).

@@ -85,7 +85,7 @@ async fn password_auth_host_key_shell_forwards_sftp() {
         Some("password") => json!("secret"),
         _ => Value::Null,
     });
-    let (ev, mut rx) = mpsc::unbounded_channel();
+    let (ev, mut rx) = crate::proto::events();
     let conn = open_shell(session.clone(), c.clone(), 80, 24, ev).await.unwrap();
     assert_eq!(*prompts.lock(), vec!["hostkey", "password"]);
     assert!(store.lock().known_host(&format!("127.0.0.1:{}", server.port)).unwrap()["fingerprint"].as_str().unwrap().starts_with("SHA256:"));
@@ -120,7 +120,7 @@ async fn password_auth_host_key_shell_forwards_sftp() {
     prompts.lock().clear();
     let mut s2 = session.clone();
     s2["forwards"] = json!([]);
-    let (ev, _rx) = mpsc::unbounded_channel();
+    let (ev, _rx) = crate::proto::events();
     let c2 = connect_client(s2.clone(), c.clone(), ev, Mode::Tunnel).await.unwrap();
     assert_eq!(*prompts.lock(), vec!["password"]);
     c2.close();
@@ -204,7 +204,7 @@ async fn only_a_working_password_is_saved_then_no_prompts() {
     // Ad-hoc quick-connect session: no username, password-only auth.
     let ad_hoc =
         json!({ "name": "quick", "protocol": "ssh2", "host": "127.0.0.1", "port": server.port, "auth": { "methods": ["password"], "useAgent": false } });
-    let (ev, mut rx) = mpsc::unbounded_channel();
+    let (ev, mut rx) = crate::proto::events();
     let conn = connect_client(resolve(&store, &ad_hoc).unwrap(), c.clone(), ev, Mode::Tunnel).await.unwrap();
     let creds = loop {
         if let Some(Event::Credentials(c)) = rx.recv().await {
@@ -223,7 +223,7 @@ async fn only_a_working_password_is_saved_then_no_prompts() {
 
     // Reconnect with the saved session: no username or password prompts at all.
     prompts.lock().clear();
-    let (ev, mut rx) = mpsc::unbounded_channel();
+    let (ev, mut rx) = crate::proto::events();
     let again = connect_client(resolve(&store, &session["id"]).unwrap(), c, ev, Mode::Tunnel).await.unwrap();
     assert!(prompts.lock().is_empty());
     again.close();
@@ -234,7 +234,7 @@ async fn only_a_working_password_is_saved_then_no_prompts() {
     // Keyboard-interactive (how macOS sshd asks for passwords) can be saved too.
     let kstore = store_with_session(server.port);
     let (kc, _) = ctx(&kstore.0, |req| if req["kind"] == "hostkey" { json!("once") } else { json!({ "answers": ["secret"], "save": true }) });
-    let (ev, mut rx) = mpsc::unbounded_channel();
+    let (ev, mut rx) = crate::proto::events();
     let k = connect_client(resolve(&kstore.0, &kstore.1).unwrap(), kc, ev, Mode::Tunnel).await.unwrap();
     let kcreds = loop {
         if let Some(Event::Credentials(c)) = rx.recv().await {
@@ -261,7 +261,7 @@ async fn nothing_saved_unless_the_box_is_ticked_and_bad_logins_fail() {
         Some("text") => json!("tester"),
         _ => json!({ "value": "secret", "save": false }),
     });
-    let (ev, mut rx) = mpsc::unbounded_channel();
+    let (ev, mut rx) = crate::proto::events();
     let conn = connect_client(
         resolve(&store, &json!({ "protocol": "ssh2", "host": "127.0.0.1", "port": server.port, "auth": { "methods": ["password"], "useAgent": false } }))
             .unwrap(),
@@ -277,7 +277,7 @@ async fn nothing_saved_unless_the_box_is_ticked_and_bad_logins_fail() {
     }
     // A rejected host key and a cancelled password both fail cleanly.
     let (c, _) = ctx(&store, |_| Value::Null);
-    let (ev, _rx) = mpsc::unbounded_channel();
+    let (ev, _rx) = crate::proto::events();
     let e = connect_client(resolve(&store, &json!({ "protocol": "ssh2", "host": "127.0.0.1", "port": server.port, "username": "tester", "auth": { "methods": ["password"], "useAgent": false } })).unwrap(), c, ev, Mode::Tunnel).await.err().unwrap();
     assert!(e.to_string().contains("Host key"), "{e}");
 }
@@ -296,7 +296,7 @@ async fn scp_over_ssh_direct() {
     let server = start(remote.clone()).await;
     let store = store();
     let (c, _) = ctx(&store, |req| if req["kind"] == "hostkey" { json!("once") } else { Value::Null });
-    let (ev, _rx) = mpsc::unbounded_channel();
+    let (ev, _rx) = crate::proto::events();
     let conn = connect_client(resolve(&store, &json!({ "protocol": "ssh2", "host": "127.0.0.1", "port": server.port, "username": "u", "auth": { "password": "secret", "methods": ["password"], "useAgent": false } })).unwrap(), c, ev, Mode::Tunnel).await.unwrap();
     crate::scp::tests::exercise(&exec_of(conn.clone()), &remote).await;
     assert_eq!(server.stats.tunnels.load(std::sync::atomic::Ordering::SeqCst), 0, "direct: no jump tunnel used");
@@ -320,7 +320,7 @@ async fn scp_through_a_jump_host_saved_and_ad_hoc() {
     let none = |_: Value| {};
 
     // Saved jump session.
-    let (ev, _rx) = mpsc::unbounded_channel();
+    let (ev, _rx) = crate::proto::events();
     let via_saved = connect_client(resolve(&store, &json!({ "protocol": "ssh2", "host": "127.0.0.1", "port": target.port, "username": "u", "auth": auth, "ssh": { "jumpSessionId": jump_saved["id"] } })).unwrap(),
         c.clone(),
         ev,
@@ -334,7 +334,7 @@ async fn scp_through_a_jump_host_saved_and_ad_hoc() {
     assert_eq!(jump.stats.tunnels.load(std::sync::atomic::Ordering::SeqCst), 1, "went through the jump host");
 
     // Ad-hoc jump host (typed as user@host:port, not saved).
-    let (ev, _rx) = mpsc::unbounded_channel();
+    let (ev, _rx) = crate::proto::events();
     let via_adhoc = connect_client(
         resolve(
             &store,
@@ -366,7 +366,7 @@ async fn a_session_cannot_be_its_own_jump_host() {
     fixed["ssh"] = json!({ "jumpSessionId": id });
     store.lock().save_session(&fixed).unwrap();
     let (c, _) = ctx(&store, |_| Value::Null);
-    let (ev, _rx) = mpsc::unbounded_channel();
+    let (ev, _rx) = crate::proto::events();
     let e = connect_client(resolve(&store, &id).unwrap(), c, ev, Mode::Tunnel).await.err().unwrap();
     assert!(e.to_string().contains("itself"), "{e}");
 }
@@ -510,4 +510,120 @@ async fn closing_a_tab_with_output_in_flight() {
     }
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(!PANICKED.load(std::sync::atomic::Ordering::SeqCst), "a closed tab's late output crashed the connection task");
+}
+
+/// A session without a key file logs in with the default keys in ~/.ssh, as `ssh` does.
+#[tokio::test]
+async fn default_keys_are_tried_when_no_key_file_is_set() {
+    use russh::keys::ssh_key::{Algorithm, EcdsaCurve, LineEnding, PrivateKey};
+    let server = start(tmp("defkeys-root")).await;
+    let store = store();
+    let dir = tmp("defkeys");
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |name: &str, key: &PrivateKey| std::fs::write(dir.join(name), key.to_openssh(LineEnding::LF).unwrap().as_bytes()).unwrap();
+    let session = |user: &str| {
+        let mut s = resolve(
+            &store,
+            &json!({ "name": "k", "protocol": "ssh2", "host": "127.0.0.1", "port": server.port, "username": user, "auth": { "useAgent": false } }),
+        )
+        .unwrap();
+        s["auth"]["testKeyDir"] = json!(dir.to_string_lossy());
+        s
+    };
+    let (c, prompts) = ctx(&store, |req| match req["kind"].as_str() {
+        Some("hostkey") => json!("save"),
+        Some("password") => json!("pp"),
+        Some("kbdint") => json!(["secret"]),
+        _ => Value::Null,
+    });
+    let connect = async |user: &str| {
+        prompts.lock().clear();
+        let (ev, _rx) = crate::proto::events();
+        connect_client(session(user), c.clone(), ev, Mode::Shell).await.map(|c| c.close()).map_err(|e| e.to_string())
+    };
+
+    // Only a key the server refuses: the error says what the server accepts.
+    write("id_ecdsa", &PrivateKey::random(&mut rand::rng(), Algorithm::Ecdsa { curve: EcdsaCurve::NistP256 }).unwrap());
+    let err = connect("keyuser").await.unwrap_err();
+    assert!(err.contains("the server accepts: publickey") && err.contains("key login"), "{err}");
+
+    // The next default key is tried after the first is refused, without any prompt.
+    let key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
+    write("id_ed25519", &key);
+    connect("keyuser").await.unwrap();
+    assert!(prompts.lock().is_empty());
+
+    // An encrypted default key: its passphrase is asked for only when keys are the only way in.
+    write("id_ed25519", &key.encrypt(&mut rand::rng(), "pp").unwrap());
+    connect("keyuser").await.unwrap();
+    assert_eq!(*prompts.lock(), vec!["password"]);
+    connect("tester").await.unwrap();
+    assert_eq!(*prompts.lock(), vec!["kbdint"]);
+
+    // A saved password goes first, so keys can't use up the server's login attempts.
+    write("id_ed25519", &key);
+    let mut s = session("tester");
+    s["auth"]["password"] = json!("secret");
+    let before = server.stats.keys_offered.load(std::sync::atomic::Ordering::SeqCst);
+    let (ev, _rx) = crate::proto::events();
+    connect_client(s.clone(), c.clone(), ev, Mode::Shell).await.unwrap().close();
+    assert_eq!(server.stats.keys_offered.load(std::sync::atomic::Ordering::SeqCst), before);
+    // ...and a key-only server still gets the keys when a password is saved.
+    s["username"] = json!("keyuser");
+    let (ev, _rx) = crate::proto::events();
+    connect_client(s, c.clone(), ev, Mode::Shell).await.unwrap().close();
+}
+
+/// A server that opens an X11 channel uninvited doesn't reach the user's display.
+#[tokio::test]
+async fn uninvited_x11_channels_are_refused() {
+    let server = start(tmp("x11-root")).await;
+    let store = store();
+    let s = resolve(&store, &json!({ "name": "x", "protocol": "ssh2", "host": "127.0.0.1", "port": server.port, "username": "tester", "auth": { "methods": ["password"], "password": "secret", "useAgent": false } })).unwrap();
+    let (c, _) = ctx(&store, |_| json!("save"));
+    let (ev, _rx) = crate::proto::events();
+    let conn = open_shell(s, c, 80, 24, ev).await.unwrap();
+    for _ in 0..50 {
+        if server.stats.x11_answer.lock().is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let answer = server.stats.x11_answer.lock().clone().unwrap_or_default();
+    assert!(answer.contains("AdministrativelyProhibited"), "{answer}");
+    conn.close();
+}
+
+#[tokio::test]
+async fn keyboard_interactive_asks_again_after_a_wrong_saved_password() {
+    let server = start(tmp("root")).await;
+    let (store, id) = store_with_session(server.port);
+    let mut s = resolve(&store, &id).unwrap();
+    s["auth"]["password"] = json!("stale");
+    let (c, prompts) = ctx(&store, |req| match req["kind"].as_str() {
+        Some("hostkey") => json!("once"),
+        _ => {
+            assert_eq!(req["retry"], true);
+            json!({ "answers": ["secret"], "save": false })
+        }
+    });
+    let (ev, _rx) = crate::proto::events();
+    let k = connect_client(s, c, ev, Mode::Tunnel).await.unwrap();
+    assert_eq!(*prompts.lock(), vec!["hostkey", "kbdint"]);
+    k.close();
+}
+
+#[tokio::test]
+async fn jump_hosts_in_a_circle_are_refused() {
+    let store = store();
+    let save = |v: Value| store.lock().save_session(&v).unwrap();
+    let a = save(json!({ "name": "a", "protocol": "ssh2", "host": "127.0.0.1" }));
+    let b = save(json!({ "name": "b", "protocol": "ssh2", "host": "127.0.0.1", "ssh": { "jumpSessionId": a["id"] } }));
+    let mut a = a.clone();
+    a["ssh"]["jumpSessionId"] = b["id"].clone();
+    save(a.clone());
+    let (c, _) = ctx(&store, |_| Value::Null);
+    let (ev, _rx) = crate::proto::events();
+    let e = connect_client(resolve(&store, &a["id"]).unwrap(), c, ev, Mode::Tunnel).await.err().unwrap().to_string();
+    assert!(e.contains("circle"), "{e}");
 }

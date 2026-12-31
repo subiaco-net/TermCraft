@@ -20,9 +20,11 @@ function findBin() {
 
 const freePort = () => new Promise((r) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 
+// [stamps]: since rns 1.6 a new listener solves a proof-of-work puzzle before it can announce, which
+// takes seconds or minutes depending on luck; until then nobody can reach it. Here it is trivial.
 function config(dir, iface) {
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'config'), `[reticulum]\n  enable_transport = ${iface.server ? 'Yes' : 'No'}\n${iface.server ? '  respond_to_probes = Yes\n' : ''}  share_instance = No\n  panic_on_interface_error = No\n[logging]\n  loglevel = ${iface.server ? 4 : 2}\n[interfaces]\n${iface.server
+  fs.writeFileSync(path.join(dir, 'config'), `[reticulum]\n  enable_transport = ${iface.server ? 'Yes' : 'No'}\n${iface.server ? '  respond_to_probes = Yes\n' : ''}  share_instance = No\n  panic_on_interface_error = No\n[stamps]\n  destination_cost = 1\n  destination_value = 1\n[logging]\n  loglevel = ${iface.server ? 4 : 2}\n[interfaces]\n${iface.server
     ? `  [[Test Server]]\n    type = TCPServerInterface\n    enabled = yes\n    listen_ip = 127.0.0.1\n    listen_port = ${iface.port}\n`
     : `  [[Test Client]]\n    type = TCPClientInterface\n    enabled = yes\n    target_host = 127.0.0.1\n    target_port = ${iface.port}\n`}`);
 }
@@ -84,6 +86,12 @@ module.exports = async function smoke(win, { store, control }) {
     const filesId = ident('files');
     const execId = ident('exec');
     start('rnsh', ['-l', ...rnshConfig, '-i', shellId, '-n', '-b', '5', '--', '/bin/sh']);
+    // The other nodes connect to this one: one that starts first misses it and stays unreachable.
+    for (let i = 0; i < 100; i++) {
+      const up = await new Promise((r) => { const s = net.connect(port, '127.0.0.1', () => { s.destroy(); r(true); }); s.on('error', () => r(false)); });
+      if (up) break;
+      await sleep(200);
+    }
     start('rncp', ['--config', path.join(root, 'files'), '-i', filesId, '-l', '-n', '-F', '-j', inbox, '-s', inbox, '-b', '5']);
     // Listeners that only let in one identity (the usual setup), not anyone (-n).
     const clientId = ident('client');

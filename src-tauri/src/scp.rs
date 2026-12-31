@@ -123,14 +123,18 @@ impl ChannelReader {
         }
     }
 
-    /// Read one acknowledgement byte; fails on warning/error replies.
-    async fn ack(&mut self) -> Result<()> {
+    /// Read one acknowledgement byte. A warning (1) concerns one item and is returned; the transfer
+    /// goes on. An error (2) ends it.
+    async fn ack(&mut self) -> Result<Option<String>> {
         let b = self.byte().await?;
         if b == 0 {
-            return Ok(());
+            return Ok(None);
         }
         let msg = self.line().await?.trim().to_string();
-        bail!(if msg.is_empty() { if b == 1 { "Remote warning".into() } else { "Remote error".into() } } else { msg })
+        if b == 1 {
+            return Ok(Some(if msg.is_empty() { "Remote warning".into() } else { msg }));
+        }
+        bail!(if msg.is_empty() { "Remote error".to_string() } else { msg })
     }
 }
 
@@ -144,13 +148,14 @@ async fn write(w: &mut (dyn AsyncWrite + Send + Unpin), signal: &Signal, data: &
 
 /// Total bytes under a local path (for progress).
 fn scan_local(p: &Path) -> Result<u64> {
-    let st = std::fs::metadata(p)?;
+    let st = std::fs::metadata(p).map_err(|e| anyhow!("{}: {e}", p.display()))?;
     if !st.is_dir() {
         return Ok(st.len());
     }
     let mut bytes = 0;
-    for e in std::fs::read_dir(p)? {
-        bytes += scan_local(&e?.path())?;
+    // Items that can't be read are reported when their turn comes.
+    for e in std::fs::read_dir(p).into_iter().flatten().flatten() {
+        bytes += scan_local(&e.path()).unwrap_or(0);
     }
     Ok(bytes)
 }
@@ -183,6 +188,8 @@ struct Up<'a> {
     preserve: bool,
     done: u64,
     total: u64,
+    /// Items that were skipped, and why.
+    problems: Vec<String>,
     progress: &'a (dyn Fn(Value) + Send + Sync),
     signal: Arc<Signal>,
 }
@@ -192,20 +199,38 @@ impl Up<'_> {
         (self.progress)(json!({ "done": self.done, "total": self.total, "file": file }));
     }
 
-    async fn send_times(&mut self, meta: &std::fs::Metadata) -> Result<()> {
+    /// Wait for the answer; false when the other side refused this item.
+    async fn accepted(&mut self) -> Result<bool> {
+        let warning = self.rd.ack().await?;
+        let ok = warning.is_none();
+        self.problems.extend(warning);
+        Ok(ok)
+    }
+
+    async fn send_times(&mut self, meta: &std::fs::Metadata) -> Result<bool> {
         if !self.preserve {
-            return Ok(());
+            return Ok(true);
         }
         write(&mut *self.w, &self.signal, format!("T{} 0 {} 0\n", secs(meta.modified()), secs(meta.accessed())).as_bytes()).await?;
-        self.rd.ack().await
+        self.accepted().await
     }
 
     async fn send_file(&mut self, p: &Path, meta: &std::fs::Metadata) -> Result<()> {
         let name = base_name(p);
-        self.send_times(meta).await?;
+        let mut fh = match tokio::fs::File::open(p).await {
+            Ok(f) => f,
+            Err(e) => {
+                self.problems.push(format!("{}: {e}", p.display()));
+                return Ok(());
+            }
+        };
+        if !self.send_times(meta).await? {
+            return Ok(());
+        }
         write(&mut *self.w, &self.signal, format!("C{} {} {}\n", mode_octal(meta, 0o644), meta.len(), name).as_bytes()).await?;
-        self.rd.ack().await?;
-        let mut fh = tokio::fs::File::open(p).await?;
+        if !self.accepted().await? {
+            return Ok(());
+        }
         let mut buf = vec![0u8; CHUNK];
         let mut left = meta.len();
         while left > 0 {
@@ -220,21 +245,39 @@ impl Up<'_> {
             self.report(&name);
         }
         write(&mut *self.w, &self.signal, &[0]).await?;
-        self.rd.ack().await
+        self.accepted().await?;
+        Ok(())
     }
 
     fn send_dir<'b>(&'b mut self, p: &'b Path, meta: &'b std::fs::Metadata) -> BoxFuture<'b, Result<()>> {
         Box::pin(async move {
-            self.send_times(meta).await?;
+            let list = match std::fs::read_dir(p) {
+                Ok(l) => l,
+                Err(e) => {
+                    self.problems.push(format!("{}: {e}", p.display()));
+                    return Ok(());
+                }
+            };
+            if !self.send_times(meta).await? {
+                return Ok(());
+            }
             write(&mut *self.w, &self.signal, format!("D{} 0 {}\n", mode_octal(meta, 0o755), base_name(p)).as_bytes()).await?;
-            self.rd.ack().await?;
-            let mut children: Vec<PathBuf> = std::fs::read_dir(p)?.filter_map(|e| e.ok().map(|e| e.path())).collect();
+            if !self.accepted().await? {
+                return Ok(());
+            }
+            let mut children: Vec<PathBuf> = list.filter_map(|e| e.ok().map(|e| e.path())).collect();
             children.sort();
             for cp in children {
                 if self.signal.is_cancelled() {
                     bail!("Transfer cancelled");
                 }
-                let cst = std::fs::metadata(&cp)?;
+                let cst = match std::fs::metadata(&cp) {
+                    Ok(m) => m,
+                    Err(e) => {
+                        self.problems.push(format!("{}: {e}", cp.display())); // e.g. a link that leads nowhere
+                        continue;
+                    }
+                };
                 if cst.is_dir() {
                     self.send_dir(&cp, &cst).await?;
                 } else if cst.is_file() {
@@ -242,7 +285,8 @@ impl Up<'_> {
                 }
             }
             write(&mut *self.w, &self.signal, b"E\n").await?;
-            self.rd.ack().await
+            self.accepted().await?;
+            Ok(())
         })
     }
 }
@@ -265,9 +309,11 @@ pub async fn upload(
     let flags = format!("{}{}", if any_dir { " -r" } else { "" }, if preserve { " -p" } else { "" });
     let stream = exec(format!("scp{flags} -t -- {}", quote_remote(remote_dir)?)).await?;
     let rd = ChannelReader { rx: stream.rx, buf: VecDeque::new(), ended: false, stderr: stream.stderr, signal: signal.clone() };
-    let mut up = Up { w: stream.writer, rd, preserve, done: 0, total, progress, signal: signal.clone() };
+    let mut up = Up { w: stream.writer, rd, preserve, done: 0, total, problems: Vec::new(), progress, signal: signal.clone() };
     let res: Result<()> = async {
-        up.rd.ack().await?; // remote scp is ready
+        if let Some(w) = up.rd.ack().await? {
+            bail!(w); // remote scp is not ready
+        }
         for p in local_paths {
             if signal.is_cancelled() {
                 bail!("Transfer cancelled");
@@ -285,6 +331,10 @@ pub async fn upload(
     .await;
     let _ = up.w.shutdown().await;
     res?;
+    if up.done == 0 && up.problems.len() == 1 {
+        bail!(up.problems.remove(0)); // nothing else was sent
+    }
+    crate::util::skipped(&up.problems)?;
     Ok(json!({ "bytes": up.done, "total": total }))
 }
 
@@ -293,6 +343,50 @@ fn set_times(p: &Path, atime: u64, mtime: u64) {
     if let Ok(f) = std::fs::File::options().write(!p.is_dir()).read(p.is_dir()).open(p) {
         let _ = f.set_times(t);
     }
+}
+
+/// Whether a server may send top-level `name` when `top` (the last part of the requested path) was
+/// asked for. With wildcards the name must match the pattern (CVE-2019-6111): otherwise a server
+/// asked for `*.log` could send `.zshenv`.
+fn name_requested(top: &str, name: &str) -> bool {
+    if top == "~" || top == "." {
+        return !name.starts_with('.');
+    }
+    // Only the characters quote_remote leaves active are wildcards; everything else is literal.
+    if !top.contains(['*', '?', '[', ']']) {
+        return top == name;
+    }
+    if name.starts_with('.') && !top.starts_with('.') {
+        return false; // like a shell, wildcards don't match hidden files
+    }
+    let chars: Vec<char> = top.chars().collect();
+    let mut re = String::from("(?s)^");
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            '*' => re.push_str(".*"),
+            '?' => re.push('.'),
+            '[' => match chars[i + 1..].iter().skip(1).position(|c| *c == ']').map(|p| i + 2 + p) {
+                Some(end) => {
+                    re.push('[');
+                    for c in &chars[i + 1..end] {
+                        if !c.is_alphanumeric() && *c != '-' {
+                            re.push('\\');
+                        }
+                        re.push(*c);
+                    }
+                    re.push(']');
+                    i = end;
+                }
+                None => re.push_str("\\["),
+            },
+            c => re.push_str(&regex::escape(&c.to_string())),
+        }
+        i += 1;
+    }
+    re.push('$');
+    // The pattern can also be the literal name of a file (with no match, the shell passes it on).
+    top == name || Regex::new(&re).is_ok_and(|r| r.is_match(name))
 }
 
 /// Download a remote file or directory (recursively) into local_dir. Remote-supplied names are
@@ -310,11 +404,10 @@ pub async fn download(
     let mut rd = ChannelReader { rx: stream.rx, buf: VecDeque::new(), ended: false, stderr: stream.stderr.clone(), signal: signal.clone() };
     let mut dirs = vec![crate::util::resolve(local_dir)];
     let mut times: Option<(u64, u64)> = None;
+    let mut problems: Vec<String> = Vec::new();
     let (mut done, mut total, mut files, mut dirs_created) = (0u64, 0u64, 0u64, 0u64);
     let trimmed = remote_path.trim_end_matches('/');
     let top = trimmed.rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or(remote_path).to_string();
-    // With wildcards the server legitimately sends names other than the one requested.
-    let expect_top = if top.contains(['*', '?', '[', ']', '{', '}']) || top == "~" || top == "." { None } else { Some(top.clone()) };
     let t_re = Regex::new(r"^(\d+) \d+ (\d+) \d+$").unwrap();
     let d_re = Regex::new(r"^([0-7]{3,4}) \d+ (.+)$").unwrap();
     let c_re = Regex::new(r"^([0-7]{3,4}) (\d+) (.+)$").unwrap();
@@ -335,8 +428,12 @@ pub async fn download(
                 }
             };
             if typ == 1 || typ == 2 {
-                let msg = rd.line().await?.trim().to_string();
-                bail!(if msg.is_empty() { "Remote error".into() } else { msg });
+                let msg = Some(rd.line().await?.trim().to_string()).filter(|m| !m.is_empty()).unwrap_or_else(|| "Remote error".into());
+                if typ == 2 {
+                    bail!(msg);
+                }
+                problems.push(msg); // about one item; the rest follows
+                continue;
             }
             let line = rd.line().await?.trim().to_string();
             let cur = dirs.last().unwrap().clone();
@@ -349,15 +446,17 @@ pub async fn download(
                 b'D' => {
                     let m = d_re.captures(&line);
                     let name = m.as_ref().map(|m| m[2].to_string());
-                    let Some(name) = name.filter(|n| safe_name(n)) else {
+                    // Asked for the home folder, the server sends its contents as ".".
+                    let itself = dirs.len() == 1 && (top == "~" || top == ".") && name.as_deref() == Some(".");
+                    let Some(name) = name.filter(|n| itself || safe_name(n)) else {
                         bail!("Refusing unsafe directory name from server: \"{}\"", m.map(|m| m[2].to_string()).unwrap_or(line));
                     };
-                    if dirs.len() == 1 && expect_top.as_ref().is_some_and(|t| *t != name) {
+                    if dirs.len() == 1 && !itself && !name_requested(&top, &name) {
                         bail!("Server sent unexpected directory \"{name}\" (asked for \"{top}\")");
                     }
-                    let dir = cur.join(&name);
+                    let dir = if itself { cur.clone() } else { cur.join(&name) };
                     tokio::fs::create_dir_all(&dir).await?;
-                    if let (Some((mtime, atime)), true) = (times, preserve) {
+                    if let (Some((mtime, atime)), true) = (times, preserve && !itself) {
                         set_times(&dir, atime, mtime);
                     }
                     dirs.push(dir);
@@ -378,7 +477,7 @@ pub async fn download(
                     let Some(name) = name.filter(|n| safe_name(n)) else {
                         bail!("Refusing unsafe file name from server: \"{}\"", m.map(|m| m[3].to_string()).unwrap_or(line));
                     };
-                    if dirs.len() == 1 && expect_top.as_ref().is_some_and(|t| *t != name) {
+                    if dirs.len() == 1 && !name_requested(&top, &name) {
                         bail!("Server sent unexpected file \"{name}\" (asked for \"{top}\")");
                     }
                     let m = m.unwrap();
@@ -387,7 +486,8 @@ pub async fn download(
                     let file = cur.join(&name);
                     total += size;
                     write(&mut *w, &signal, &[0]).await?;
-                    let mut out = tokio::fs::File::create(&file).await?;
+                    let incoming = crate::util::Incoming::new(&file)?;
+                    let mut out = tokio::fs::File::create_new(&incoming.tmp).await?;
                     let mut left = size;
                     while left > 0 {
                         if signal.is_cancelled() {
@@ -401,7 +501,17 @@ pub async fn download(
                     }
                     out.flush().await?;
                     drop(out);
-                    rd.ack().await?; // trailing 0 after file data
+                    // The trailing 0 after the data; a warning means the server could not read it all.
+                    if let Some(warning) = rd.ack().await? {
+                        problems.push(warning);
+                        times = None;
+                        write(&mut *w, &signal, &[0]).await?;
+                        continue;
+                    }
+                    if let (Some((mtime, atime)), true) = (times, preserve) {
+                        set_times(&incoming.tmp, atime, mtime); // before the mode, which may be read-only
+                    }
+                    incoming.finish()?;
                     if preserve {
                         #[cfg(unix)]
                         {
@@ -409,9 +519,6 @@ pub async fn download(
                             let _ = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode & 0o777));
                         }
                         let _ = mode;
-                        if let Some((mtime, atime)) = times {
-                            set_times(&file, atime, mtime);
-                        }
                     }
                     times = None;
                     files += 1;
@@ -427,8 +534,15 @@ pub async fn download(
     res?;
     if files == 0 && dirs_created == 0 {
         let msg = stream.stderr.lock().trim().to_string();
-        bail!(if msg.is_empty() { "Nothing was downloaded".to_string() } else { msg });
+        bail!(if !problems.is_empty() {
+            problems.remove(0)
+        } else if msg.is_empty() {
+            "Nothing was downloaded".to_string()
+        } else {
+            msg
+        });
     }
+    crate::util::skipped(&problems)?;
     progress(json!({ "done": done, "total": total, "file": "" }));
     Ok(json!({ "bytes": done, "files": files }))
 }
@@ -478,6 +592,36 @@ pub fn local_exec(cwd: PathBuf) -> Exec {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+
+    #[test]
+    fn wildcard_downloads_accept_only_matching_names() {
+        for (top, name) in [
+            ("*.log", "a.log"),
+            ("r?.cfg", "r1.cfg"),
+            ("r[0-9].cfg", "r7.cfg"),
+            ("*", "x"),
+            (".*", ".profile"),
+            ("a.txt", "a.txt"),
+            ("[x]", "[x]"),
+            ("a{b}.txt", "a{b}.txt"),
+            ("~", "gabe"),
+        ] {
+            assert!(name_requested(top, name), "{top} should accept {name}");
+        }
+        for (top, name) in [
+            ("*.log", ".zshenv"),
+            ("*.log", "x.sh"),
+            ("*", ".zshenv"),
+            ("*.log", ".evil.log"),
+            ("r[0-9].cfg", "rx.cfg"),
+            ("a.txt", "b.txt"),
+            ("a.b*", "axb"),
+            ("~", ".ssh"),
+            (".", ".git"),
+        ] {
+            assert!(!name_requested(top, name), "{top} should refuse {name}");
+        }
+    }
 
     /// A scripted server response (for malicious-server tests).
     fn fake_exec(server: &'static [u8]) -> Exec {
@@ -573,5 +717,40 @@ pub mod tests {
         assert_eq!(quote_remote("").unwrap(), ".");
         assert!(safe_name("report.txt"));
         assert!(!safe_name("../x") && !safe_name("a/b") && !safe_name("C:evil") && !safe_name(".."));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn one_bad_item_does_not_stop_the_rest() {
+        let remote = crate::store::tests::tmp("scp-skip-r");
+        let local = crate::store::tests::tmp("scp-skip-l");
+        for d in [&remote, &local] {
+            std::fs::create_dir_all(d.join("d")).unwrap();
+            std::fs::write(d.join("d/a.txt"), "a").unwrap();
+            std::os::unix::fs::symlink("nowhere", d.join("d/b")).unwrap();
+            std::fs::write(d.join("d/c.txt"), "c").unwrap();
+        }
+        let sig = || Arc::new(Signal::default());
+        let into = crate::store::tests::tmp("scp-skip-into");
+        std::fs::create_dir_all(&into).unwrap();
+        let exec = local_exec(remote.clone());
+        let e = download(&exec, "d", &into, true, sig(), &none).await.unwrap_err().to_string();
+        assert!(e.contains("Everything else was transferred"), "{e}");
+        assert!(into.join("d/a.txt").exists() && into.join("d/c.txt").exists());
+        std::fs::create_dir_all(remote.join("up")).unwrap();
+        let e = upload(&exec, &[local.join("d")], "up", true, sig(), &none).await.unwrap_err().to_string();
+        assert!(e.contains("Everything else was transferred"), "{e}");
+        assert!(remote.join("up/d/a.txt").exists() && remote.join("up/d/c.txt").exists());
+    }
+
+    #[tokio::test]
+    async fn a_failed_download_keeps_the_existing_file() {
+        let dir = crate::store::tests::tmp("scp-keep");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("x"), "original").unwrap();
+        // Promises 10 bytes, sends 4, then hangs up.
+        assert!(download(&fake_exec(b"C0644 10 x\nhalf"), "x", &dir, true, Arc::new(Signal::default()), &none).await.is_err());
+        assert_eq!(std::fs::read_to_string(dir.join("x")).unwrap(), "original");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no leftovers");
     }
 }

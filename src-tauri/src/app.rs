@@ -695,7 +695,7 @@ impl App {
                 if truthy(&v(0)) {
                     self.warm_keychain().await;
                 }
-                let data = self.store.lock().export_sessions(truthy(&v(0)));
+                let data = self.store.lock().export_sessions(truthy(&v(0)))?;
                 write_mode(f.path(), serde_json::to_string_pretty(&data)?.as_bytes(), 0o600)?;
                 json!(f.path().to_string_lossy())
             }
@@ -716,6 +716,10 @@ impl App {
                 let cols = num_or(&v(2), 80.0) as u16;
                 let rows = num_or(&v(3), 24.0) as u16;
                 let session = if v(1)["protocol"] == "rntool" { self.check_rns_tool(v(1))? } else { v(1) };
+                // Tool tabs are never saved sessions: one opened by id would skip the check above.
+                if v(1)["protocol"] != "rntool" && self.store.lock().resolve_session(&session)?["protocol"] == "rntool" {
+                    bail!("Unknown session");
+                }
                 self.manager.open(&s(0), &session, cols, rows).await?;
                 Value::Null
             }
@@ -726,15 +730,13 @@ impl App {
             }
             "conn:write" => {
                 // Calls run concurrently, so keystrokes carry a per-tab sequence number and are
-                // written strictly in that order.
+                // written strictly in that order. The lock is held until they are written: released
+                // earlier, another call could write later keystrokes first.
                 let tab = s(0);
-                let ready = {
-                    let mut w = self.writes.lock();
-                    let q = w.entry(tab.clone()).or_default();
-                    match v(2).as_u64() {
-                        None => vec![s(1)],
-                        Some(n) => q.push(n, s(1)),
-                    }
+                let mut w = self.writes.lock();
+                let ready = match v(2).as_u64() {
+                    None => vec![s(1)],
+                    Some(n) => w.entry(tab.clone()).or_default().push(n, s(1)),
                 };
                 for d in ready {
                     self.manager.write(&tab, &d, false);
@@ -743,6 +745,10 @@ impl App {
             }
             "conn:resize" => {
                 self.manager.resize(&s(0), num_or(&v(1), 80.0) as u16, num_or(&v(2), 24.0) as u16);
+                Value::Null
+            }
+            "conn:ack" => {
+                self.manager.ack(&s(0), num_or(&v(1), 0.0) as usize);
                 Value::Null
             }
             "conn:close" => {
@@ -983,6 +989,7 @@ impl App {
                 if !["xmodem", "ymodem", "zmodem"].contains(&protocol.as_str()) {
                     bail!("Unknown protocol");
                 }
+                let mut save_as = None;
                 let (dir, name) = if protocol == "xmodem" {
                     let Some(f) =
                         self.one(self.save_dialog(Some("Receive XMODEM — save as"), &home().join("Downloads").join("received.bin"), &[]), Kind::Save).await
@@ -990,9 +997,7 @@ impl App {
                         return Ok(Value::Null);
                     };
                     let p = f.path().to_path_buf();
-                    if p.exists() {
-                        std::fs::remove_file(&p)?; // the user confirmed replacing it in the dialog
-                    }
+                    save_as = Some(p.clone());
                     (p.parent().map(Path::to_path_buf).unwrap_or_default(), p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
                 } else {
                     let Some(d) =
@@ -1007,7 +1012,16 @@ impl App {
                     Ok(Some(if p == "zmodem" {
                         zmodem::receive(io, &dir, signal, Some(&progress)).await?
                     } else {
-                        xmodem::receive(io, &dir, &p, &name, signal, Some(&progress)).await?
+                        let mut saved = xmodem::receive(io, &dir, &p, &name, signal, Some(&progress)).await?;
+                        // The user confirmed replacing this file in the dialog; do so only now that
+                        // the new one is complete.
+                        if let (Some(to), Some(got)) = (save_as, saved.first_mut()) {
+                            if *got != to {
+                                std::fs::rename(&*got, &to)?;
+                                *got = to;
+                            }
+                        }
+                        saved
                     }))
                 })
                 .await?
@@ -1036,7 +1050,7 @@ impl App {
                     bail!("Keys can only be installed on SSH2 sessions");
                 }
                 session["forwards"] = json!([]);
-                let (ev, _rx) = tokio::sync::mpsc::unbounded_channel();
+                let (ev, _rx) = crate::proto::events();
                 let conn = connect_client(session, self.prompt_ctx(None), ev, Mode::Tunnel).await?;
                 let out = exec_text(&conn, &ssh_keys::install_command(&str_at(&key, &["line"]))?, Duration::from_secs(15))
                     .await
@@ -1125,7 +1139,8 @@ impl App {
                 if !self.approved.lock().is_approved_file(&s(0)) {
                     bail!("File was not chosen in a dialog");
                 }
-                json!(std::fs::read_to_string(s(0))?)
+                // Device configs are often Latin-1: odd bytes must not make the file unreadable.
+                json!(String::from_utf8_lossy(&std::fs::read(s(0))?))
             }
             "file:saveText" => {
                 let Some(f) = self.one(self.save_dialog(None, &home().join(s(0)), &[("JSON", &["json"])]), Kind::Save).await else { return Ok(Value::Null) };
@@ -1153,6 +1168,7 @@ impl App {
             "app:info" => json!({
                 "platform": platform(), "version": env!("CARGO_PKG_VERSION"), "home": home().to_string_lossy(),
                 "defaultShell": default_shell(), "encryption": self.secrets.is_available(),
+                "damaged": self.store.lock().damaged,
             }),
             // Folders only: opening a file could launch an executable.
             "shell:openPath" => {
@@ -1242,7 +1258,8 @@ impl App {
             .inner_size(num_or(&bounds["width"], 1280.0), num_or(&bounds["height"], 800.0))
             .min_inner_size(640.0, 400.0)
             .background_color(tauri::window::Color(0x1b, 0x1d, 0x23, 255))
-            .disable_drag_drop_handler_if(false)
+            // Sessions keep running, and their output keeps being read, while the window is hidden.
+            .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
             .devtools(cfg!(debug_assertions))
             // The page never navigates; links open in the system browser.
             .on_navigation(is_app_url)
@@ -1284,15 +1301,6 @@ impl App {
                 .lock()
                 .save_settings(&json!({ "windowBounds": { "x": p.x.round(), "y": p.y.round(), "width": s.width.round(), "height": s.height.round() } }));
         }
-    }
-}
-
-trait DragDropExt {
-    fn disable_drag_drop_handler_if(self, disable: bool) -> Self;
-}
-impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> DragDropExt for WebviewWindowBuilder<'a, R, M> {
-    fn disable_drag_drop_handler_if(self, disable: bool) -> Self {
-        if disable { self.disable_drag_drop_handler() } else { self }
     }
 }
 

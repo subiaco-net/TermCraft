@@ -39,6 +39,43 @@ fn default_agent() -> String {
     std::env::var("SSH_AUTH_SOCK").unwrap_or_default()
 }
 
+/// Keys tried when a session names none, like OpenSSH's default IdentityFile list.
+const DEFAULT_KEYS: [&str; 3] = ["id_ed25519", "id_rsa", "id_ecdsa"];
+/// Default keys offered to a server that also takes passwords. Servers allow few attempts (many
+/// network devices three), and the password needs one of them.
+const MAX_DEFAULT_KEYS_BEFORE_PASSWORD: usize = 2;
+
+/// The session's key file or, when it has none, the default keys that exist in ~/.ssh.
+/// The flag is true for a key the user chose.
+fn key_files(s: &Value) -> Vec<(String, bool)> {
+    let chosen = str_at(s, &["auth", "keyFile"]);
+    if !chosen.is_empty() {
+        return vec![(expand_tilde(&chosen), true)];
+    }
+    // Tests never use the developer's own keys.
+    let dir = if cfg!(test) { str_at(s, &["auth", "testKeyDir"]) } else { expand_tilde("~/.ssh") };
+    if dir.is_empty() {
+        return vec![];
+    }
+    DEFAULT_KEYS.iter().map(|k| std::path::Path::new(&dir).join(k)).filter(|p| p.is_file()).map(|p| (p.to_string_lossy().into_owned(), false)).collect()
+}
+
+/// "All methods failed", with what the server accepts so the user knows what to set up.
+fn auth_failed(remaining: &Option<Vec<MethodKind>>) -> anyhow::Error {
+    match remaining {
+        Some(r) if !r.is_empty() => {
+            let names: Vec<String> = r.iter().map(|m| <&str>::from(m).to_string()).collect();
+            let hint = if r.as_slice() == [MethodKind::PublicKey] {
+                ". It only allows key login: choose a key file in Session Options, or add your key to the server"
+            } else {
+                ""
+            };
+            anyhow!("{AUTH_FAILED} (the server accepts: {}){hint}", names.join(", "))
+        }
+        _ => anyhow!(AUTH_FAILED),
+    }
+}
+
 fn agent_path(session: &Value) -> String {
     if at(session, &["auth", "useAgent"]) == false { String::new() } else { default_agent() }
 }
@@ -74,6 +111,61 @@ async fn connect_x11() -> Result<Box<dyn Duplex>> {
     }
     let host = if host.is_empty() { "127.0.0.1".to_string() } else { host };
     Ok(Box::new(TcpStream::connect((host.as_str(), 6000 + n)).await?))
+}
+
+const X11_AUTH: &str = "MIT-MAGIC-COOKIE-1";
+
+/// The user's own X11 cookie, from xauth. None when there is none (the display then decides by
+/// other means, such as the local user).
+async fn real_x11_cookie() -> Option<Vec<u8>> {
+    let display = std::env::var("DISPLAY").unwrap_or_else(|_| ":0".into());
+    for program in ["xauth", "/opt/X11/bin/xauth"] {
+        let mut cmd = tokio::process::Command::new(program);
+        cmd.args(["list", &display]).stdin(std::process::Stdio::null()).kill_on_drop(true);
+        if let Ok(Ok(out)) = tokio::time::timeout(Duration::from_secs(5), cmd.output()).await {
+            return String::from_utf8_lossy(&out.stdout).lines().find_map(|l| {
+                let f: Vec<&str> = l.split_whitespace().collect();
+                if f.len() == 3 && f[1] == X11_AUTH { hex::decode(f[2]).ok() } else { None }
+            });
+        }
+    }
+    None
+}
+
+/// Read an X11 client's first message and check that it carries the cookie given to this server.
+/// Returns the message with the display's real cookie in its place (as OpenSSH does), so the
+/// server never learns that one.
+async fn check_x11_setup(s: &mut (impl AsyncRead + Unpin), expected: &[u8], real: Option<&[u8]>) -> Result<Vec<u8>> {
+    use tokio::io::AsyncReadExt;
+    let mut head = [0u8; 12];
+    s.read_exact(&mut head).await?;
+    let big = match head[0] {
+        b'B' => true,
+        b'l' => false,
+        _ => bail!("not an X11 connection"),
+    };
+    let get = |i: usize| if big { u16::from_be_bytes([head[i], head[i + 1]]) } else { u16::from_le_bytes([head[i], head[i + 1]]) } as usize;
+    let (name_len, data_len) = (get(6), get(8));
+    let pad = |n: usize| n.div_ceil(4) * 4;
+    let mut body = vec![0u8; pad(name_len) + pad(data_len)];
+    s.read_exact(&mut body).await?;
+    let data = &body[pad(name_len)..][..data_len];
+    if &body[..name_len] != X11_AUTH.as_bytes() || data != expected {
+        bail!("wrong X11 cookie");
+    }
+    let (name, data): (&[u8], &[u8]) = match real {
+        Some(c) => (X11_AUTH.as_bytes(), c),
+        None => (b"", b""),
+    };
+    let put = |n: usize| if big { (n as u16).to_be_bytes() } else { (n as u16).to_le_bytes() };
+    let mut out = head.to_vec();
+    out[6..8].copy_from_slice(&put(name.len()));
+    out[8..10].copy_from_slice(&put(data.len()));
+    for part in [name, data] {
+        out.extend_from_slice(part);
+        out.resize(out.len().next_multiple_of(4), 0);
+    }
+    Ok(out)
 }
 
 /// Ask the user; tracks that a prompt is open (the ready timeout pauses meanwhile).
@@ -112,7 +204,11 @@ pub struct Client {
     ev: EventTx,
     remote_forwards: Arc<Mutex<Vec<(u32, String, u16)>>>,
     agent_path: String,
+    /// Set when X11 forwarding was asked for on this connection: the cookie given to the server.
+    x11: Option<[u8; 16]>,
     closed: watch::Sender<bool>,
+    /// We are hanging up ourselves, so the end of the connection is no news.
+    closing: Arc<AtomicBool>,
 }
 
 impl Drop for Client {
@@ -127,6 +223,25 @@ async fn pipe<A: AsyncRead + AsyncWrite + Unpin, B: AsyncRead + AsyncWrite + Unp
 
 impl client::Handler for Client {
     type Error = russh::Error;
+
+    /// Say why a working connection ended; "Disconnected" alone doesn't help anyone.
+    async fn disconnected(&mut self, reason: client::DisconnectReason<Self::Error>) -> Result<(), Self::Error> {
+        if self.closing.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        match reason {
+            client::DisconnectReason::ReceivedDisconnect(info) => {
+                if !info.message.is_empty() && !matches!(info.reason_code, russh::Disconnect::ByApplication) {
+                    let _ = self.ev.send(Event::Error(format!("The server ended the connection: {}", info.message)));
+                }
+                Ok(())
+            }
+            client::DisconnectReason::Error(e) => {
+                let _ = self.ev.send(Event::Error(format!("Connection lost: {e}")));
+                Err(e)
+            }
+        }
+    }
 
     async fn auth_banner(&mut self, banner: &str, _session: &mut client::Session) -> Result<(), Self::Error> {
         let text = banner.replace("\r\n", "\n").replace('\n', "\r\n");
@@ -169,7 +284,7 @@ impl client::Handler for Client {
             russh::compression::Compression::ZlibOpenSSH => "zlib@openssh.com",
         };
         let _ = self.ev.send(Event::Status(json!({
-            "cipher": names.cipher.as_ref(),
+            "cipher": names.client_cipher.as_ref(),
             "mac": names.client_mac.as_ref(),
             "kex": names.kex.as_ref(),
             "hostKey": names.key.to_string(),
@@ -213,11 +328,26 @@ impl client::Handler for Client {
         reply: client::ChannelOpenHandle,
         _session: &mut client::Session,
     ) -> Result<(), Self::Error> {
+        // A server can open this channel uninvited: without this check it would reach the user's
+        // display (keystrokes, screen contents) on every connection.
+        let Some(cookie) = self.x11 else {
+            reply.reject(russh::ChannelOpenFailure::AdministrativelyProhibited).await;
+            return Ok(());
+        };
         tokio::spawn(async move {
             match connect_x11().await {
-                Ok(local) => {
+                Ok(mut local) => {
+                    use tokio::io::AsyncWriteExt;
                     reply.accept().await;
-                    pipe(channel.into_stream(), local).await;
+                    let mut remote = channel.into_stream();
+                    let real = real_x11_cookie().await;
+                    let setup = tokio::time::timeout(Duration::from_secs(30), check_x11_setup(&mut remote, &cookie, real.as_deref())).await;
+                    // Anything but the right cookie closes the channel.
+                    if let Ok(Ok(first)) = setup {
+                        if local.write_all(&first).await.is_ok() {
+                            pipe(remote, local).await;
+                        }
+                    }
                 }
                 Err(_) => reply.reject(russh::ChannelOpenFailure::ConnectFailed).await,
             }
@@ -247,10 +377,12 @@ impl client::Handler for Client {
 
 /// An authenticated SSH connection.
 pub struct SshClient {
+    x11_cookie: Option<[u8; 16]>,
     pub handle: Arc<Handle<Client>>,
     pub username: String,
     jump: Option<Arc<SshClient>>,
     closed: watch::Receiver<bool>,
+    closing: Arc<AtomicBool>,
     tasks: Mutex<Vec<tokio::task::JoinHandle<()>>>,
     remote_forwards: Arc<Mutex<Vec<(u32, String, u16)>>>,
 }
@@ -285,7 +417,10 @@ impl SshClient {
     pub async fn sftp(&self) -> Result<russh_sftp::client::SftpSession> {
         let ch = self.handle.channel_open_session().await?;
         ch.request_subsystem(true, "sftp").await?;
-        Ok(russh_sftp::client::SftpSession::new(ch.into_stream()).await?)
+        // A request waits behind everything else in flight, so on a slow link the default 10 s is too
+        // short for big files. A dead connection is noticed by the keepalive instead.
+        let config = russh_sftp::client::Config { request_timeout_secs: 600, ..Default::default() };
+        Ok(russh_sftp::client::SftpSession::new_with_config(ch.into_stream(), config).await?)
     }
 
     /// A TCP connection from the server to host:port.
@@ -309,6 +444,7 @@ impl SshClient {
     }
 
     pub fn close(&self) {
+        self.closing.store(true, Ordering::SeqCst);
         for t in self.tasks.lock().drain(..) {
             t.abort();
         }
@@ -467,6 +603,7 @@ async fn ready_timeout<T>(fut: impl std::future::Future<Output = Result<T>>, sec
 /// Connect and authenticate. `ev` receives banners, status, info and saved-login events.
 pub fn connect_client(session: Value, ctx: Ctx, ev: EventTx, mode: Mode) -> BoxFuture<'static, Result<Arc<SshClient>>> {
     Box::pin(async move {
+        check_jump_chain(&session, &ctx)?;
         let prompting = Arc::new(AtomicBool::new(false));
         let asker = Asker { ctx: ctx.clone(), prompting: prompting.clone() };
         let secs = num_at(&session, &["ssh", "readyTimeout"], 20.0);
@@ -478,7 +615,32 @@ pub fn connect_client(session: Value, ctx: Ctx, ev: EventTx, mode: Mode) -> BoxF
     })
 }
 
-async fn connect_inner(s: Value, ctx: Ctx, ev: EventTx, _mode: Mode, asker: Asker) -> Result<Arc<SshClient>> {
+/// Jump hosts can have jump hosts. A circle (A through B, B through A) would never end.
+fn check_jump_chain(session: &Value, ctx: &Ctx) -> Result<()> {
+    let mut seen = vec![session["id"].clone()];
+    let mut s = session.clone();
+    loop {
+        let next = if truthy(at(&s, &["ssh", "jumpSession"])) { at(&s, &["ssh", "jumpSession"]) } else { at(&s, &["ssh", "jumpSessionId"]) };
+        if !truthy(next) {
+            return Ok(());
+        }
+        s = ctx.store.lock().resolve_session(next)?;
+        if truthy(&s["id"]) {
+            if seen.len() == 1 && s["id"] == seen[0] {
+                bail!("A session cannot use itself as its jump host");
+            }
+            if seen.contains(&s["id"]) {
+                bail!("The jump hosts form a circle: \"{}\" is used twice", str_at(&s, &["name"]));
+            }
+        }
+        if seen.len() > 16 {
+            bail!("Too many jump hosts");
+        }
+        seen.push(s["id"].clone());
+    }
+}
+
+async fn connect_inner(s: Value, ctx: Ctx, ev: EventTx, mode: Mode, asker: Asker) -> Result<Arc<SshClient>> {
     let host = str_at(&s, &["host"]);
     let port = num_at(&s, &["port"], 22.0) as u16;
     let ssh = &s["ssh"];
@@ -489,14 +651,11 @@ async fn connect_inner(s: Value, ctx: Ctx, ev: EventTx, _mode: Mode, asker: Aske
     let mut jump: Option<Arc<SshClient>> = None;
     let stream: Box<dyn Duplex> = if truthy(&jump_ref) {
         let mut jump_cfg = ctx.store.lock().resolve_session(&jump_ref)?;
-        if truthy(&jump_cfg["id"]) && jump_cfg["id"] == s["id"] {
-            bail!("A session cannot use itself as its jump host");
-        }
         jump_cfg["forwards"] = json!([]);
         let _ = ev.send(Event::Info(format!("Connecting to jump host {}:{}...", str_at(&jump_cfg, &["host"]), num_at(&jump_cfg, &["port"], 22.0))));
         // `target` says whose login this is, so it is saved on the jump host, not on this session.
         let target = if truthy(&jump_cfg["id"]) { jump_cfg["id"].clone() } else { jump_ref.clone() };
-        let (jtx, mut jrx) = mpsc::unbounded_channel();
+        let (jtx, mut jrx) = super::events();
         let fwd = ev.clone();
         tokio::spawn(async move {
             while let Some(e) = jrx.recv().await {
@@ -520,7 +679,7 @@ async fn connect_inner(s: Value, ctx: Ctx, ev: EventTx, _mode: Mode, asker: Aske
         jump = Some(j);
         Box::new(st)
     } else {
-        let sock = TcpStream::connect((host.as_str(), port)).await?;
+        let sock = super::tcp_connect(&host, port).await?;
         sock.set_nodelay(true)?;
         Box::new(sock)
     };
@@ -540,13 +699,18 @@ async fn connect_inner(s: Value, ctx: Ctx, ev: EventTx, _mode: Mode, asker: Aske
     }
 
     let mut config = client::Config::default();
-    let keepalive = num_at(&s, &["ssh", "keepAlive"], 0.0);
+    let mut keepalive = num_at(&s, &["ssh", "keepAlive"], 0.0);
+    if keepalive <= 0.0 && mode == Mode::Sftp {
+        keepalive = 30.0; // SFTP requests have no short timeout of their own: notice a dead link
+    }
     if keepalive > 0.0 {
         config.keepalive_interval = Some(Duration::from_secs_f64(keepalive));
         config.keepalive_max = 3;
     }
     config.nodelay = true;
     config.preferred = russh::Preferred {
+        kex: with_older_kex(),
+        mac: with_older_macs(),
         compression: if bool_at(&s, &["ssh", "compression"]) {
             std::borrow::Cow::Owned(vec![russh::compression::ZLIB_LEGACY, russh::compression::ZLIB, russh::compression::NONE])
         } else {
@@ -556,15 +720,19 @@ async fn connect_inner(s: Value, ctx: Ctx, ev: EventTx, _mode: Mode, asker: Aske
     };
 
     let (closed_tx, closed_rx) = watch::channel(false);
+    let closing = Arc::new(AtomicBool::new(false));
     let remote_forwards: Arc<Mutex<Vec<(u32, String, u16)>>> = Default::default();
     let agent = agent_path(&s);
+    let x11_cookie = (mode == Mode::Shell && bool_at(&s, &["ssh", "x11"])).then(rand::random::<[u8; 16]>);
     let handler = Client {
         host_port: format!("{host}:{port}"),
         asker: asker.clone(),
         ev: ev.clone(),
         remote_forwards: remote_forwards.clone(),
         agent_path: if bool_at(&s, &["ssh", "agentForward"]) { agent.clone() } else { String::new() },
+        x11: x11_cookie,
         closed: closed_tx,
+        closing: closing.clone(),
     };
     let mut handle = client::connect_stream(Arc::new(config), stream, handler).await.map_err(|e| fail(handshake_error(e), &jump))?;
 
@@ -573,7 +741,25 @@ async fn connect_inner(s: Value, ctx: Ctx, ev: EventTx, _mode: Mode, asker: Aske
     if let Some(password) = to_save {
         let _ = ev.send(Event::Credentials(json!({ "username": username, "password": password })));
     }
-    Ok(Arc::new(SshClient { handle: Arc::new(handle), username, jump, closed: closed_rx, tasks: Mutex::new(Vec::new()), remote_forwards }))
+    Ok(Arc::new(SshClient { closing, x11_cookie, handle: Arc::new(handle), username, jump, closed: closed_rx, tasks: Mutex::new(Vec::new()), remote_forwards }))
+}
+
+/// Key exchanges older servers and network devices need, offered after the library's own choices.
+fn with_older_kex() -> std::borrow::Cow<'static, [russh::kex::Name]> {
+    use russh::kex::*;
+    let older = [ECDH_SHA2_NISTP256, ECDH_SHA2_NISTP384, ECDH_SHA2_NISTP521, DH_G16_SHA512, DH_G18_SHA512, DH_G17_SHA512, DH_G15_SHA512];
+    let mut all = russh::Preferred::DEFAULT.kex.to_vec();
+    // Before the extension markers, which are not key exchanges.
+    let at = all.iter().position(|n| *n == EXTENSION_SUPPORT_AS_CLIENT).unwrap_or(all.len());
+    all.splice(at..at, older);
+    all.into()
+}
+
+/// The same for message authentication: some devices only know HMAC-SHA1.
+fn with_older_macs() -> std::borrow::Cow<'static, [russh::mac::Name]> {
+    let mut all = russh::Preferred::DEFAULT.mac.to_vec();
+    all.extend([russh::mac::HMAC_SHA1_ETM, russh::mac::HMAC_SHA1]);
+    all.into()
 }
 
 fn handshake_error(e: russh::Error) -> anyhow::Error {
@@ -595,10 +781,20 @@ async fn authenticate(handle: &mut Handle<Client>, s: &Value, username: &str, ag
     if !agent.is_empty() && order.iter().any(|m| m == "publickey") {
         queue.push_back("agent".into());
     }
-    queue.extend(order);
+    // A key the user chose is tried where "publickey" stands. The default keys go there too, unless
+    // a password is saved: then they come last, so they can't use up the server's login attempts.
+    let default_keys = str_at(s, &["auth", "keyFile"]).is_empty();
+    let password_saved = !str_at(s, &["auth", "password"]).is_empty();
+    let try_last = default_keys && password_saved && order.iter().any(|m| m == "publickey");
+    queue.extend(order.into_iter().filter(|m| !(try_last && m == "publickey")));
+    if try_last {
+        queue.push_back("publickey".into());
+    }
+    let mut offered: Vec<russh::keys::ssh_key::public::KeyData> = Vec::new();
     let mut remaining: Option<Vec<MethodKind>> = None;
     let mut password_attempts = 0;
     let mut kbd_attempts = 0;
+    let mut used_saved = false;
     let mut known_password = str_at(s, &["auth", "password"]);
     let mut to_save: Option<String> = None;
     let rsa_hash = handle.best_supported_rsa_hash().await.ok().flatten().flatten();
@@ -634,7 +830,10 @@ async fn authenticate(handle: &mut Handle<Client>, s: &Value, username: &str, ag
                     if remaining.as_ref().is_some_and(|r| !r.contains(&MethodKind::PublicKey)) {
                         break;
                     }
+                    let data = key.key_data().clone();
+                    // An agent that lists a key can still refuse to sign with it; then its file gets a try.
                     if let Ok(r) = handle.authenticate_publickey_with(username, key, rsa_hash, &mut client).await {
+                        offered.push(data);
                         if note(r, &mut remaining) {
                             return Ok(to_save);
                         }
@@ -642,41 +841,62 @@ async fn authenticate(handle: &mut Handle<Client>, s: &Value, username: &str, ag
                 }
             }
             "publickey" => {
-                let key_file = str_at(s, &["auth", "keyFile"]);
-                if key_file.is_empty() {
-                    continue;
-                }
-                let key_path = expand_tilde(&key_file);
-                let text = match std::fs::read_to_string(&key_path) {
-                    Ok(t) => t,
-                    Err(e) => {
-                        info(format!("Cannot read key {key_path}: {e}"));
-                        continue;
-                    }
-                };
-                let mut passphrase = Some(str_at(s, &["auth", "passphrase"])).filter(|p| !p.is_empty());
-                let mut parsed = russh::keys::decode_secret_key(&text, passphrase.as_deref());
-                let mut tries = 0;
-                while parsed.is_err() && tries < 3 && needs_passphrase(parsed.as_ref().err().unwrap(), passphrase.is_some()) {
-                    let Some((p, _)) =
-                        asker.ask(json!({ "kind": "password", "title": "Key Passphrase", "message": format!("Passphrase for {key_path}:") }), false).await
-                    else {
+                let mut tried = 0;
+                for (key_path, chosen) in key_files(s) {
+                    let takes_password = remaining.as_ref().is_some_and(|r| r.contains(&MethodKind::Password) || r.contains(&MethodKind::KeyboardInteractive));
+                    if !chosen && !password_saved && takes_password && tried >= MAX_DEFAULT_KEYS_BEFORE_PASSWORD {
                         break;
+                    }
+                    if remaining.as_ref().is_some_and(|r| !r.contains(&MethodKind::PublicKey)) {
+                        break;
+                    }
+                    let text = match std::fs::read_to_string(&key_path) {
+                        Ok(t) => t,
+                        Err(e) => {
+                            info(format!("Cannot read key {key_path}: {e}"));
+                            continue;
+                        }
                     };
-                    passphrase = Some(p);
-                    parsed = russh::keys::decode_secret_key(&text, passphrase.as_deref());
-                    tries += 1;
-                }
-                let key = match parsed {
-                    Ok(k) => k,
-                    Err(e) => {
-                        info(format!("Key {key_path}: {e}"));
+                    // The agent already offered this key.
+                    if russh::keys::PrivateKey::from_openssh(&text).is_ok_and(|k| offered.contains(k.public_key().key_data())) {
                         continue;
                     }
-                };
-                let r = handle.authenticate_publickey(username, PrivateKeyWithHashAlg::new(Arc::new(key), rsa_hash)).await?;
-                if note(r, &mut remaining) {
-                    return Ok(to_save);
+                    let mut passphrase = Some(str_at(s, &["auth", "passphrase"])).filter(|p| !p.is_empty());
+                    let mut parsed = russh::keys::decode_secret_key(&text, passphrase.as_deref());
+                    // Ask for a default key's passphrase only when the server takes nothing but keys;
+                    // otherwise a password login would start with an unexpected passphrase prompt.
+                    if !chosen && parsed.as_ref().is_err_and(|e| needs_passphrase(e, passphrase.is_some())) {
+                        if remaining.is_none() && note(handle.authenticate_none(username).await?, &mut remaining) {
+                            return Ok(to_save);
+                        }
+                        if remaining.as_ref().is_some_and(|r| r.contains(&MethodKind::Password) || r.contains(&MethodKind::KeyboardInteractive)) {
+                            info(format!("Skipped {key_path}: it has a passphrase. To use it, choose it in Session Options."));
+                            continue;
+                        }
+                    }
+                    let mut tries = 0;
+                    while parsed.is_err() && tries < 3 && needs_passphrase(parsed.as_ref().err().unwrap(), passphrase.is_some()) {
+                        let Some((p, _)) =
+                            asker.ask(json!({ "kind": "password", "title": "Key Passphrase", "message": format!("Passphrase for {key_path}:") }), false).await
+                        else {
+                            break;
+                        };
+                        passphrase = Some(p);
+                        parsed = russh::keys::decode_secret_key(&text, passphrase.as_deref());
+                        tries += 1;
+                    }
+                    let key = match parsed {
+                        Ok(k) => k,
+                        Err(e) => {
+                            info(format!("Key {key_path}: {e}"));
+                            continue;
+                        }
+                    };
+                    tried += 1;
+                    let r = handle.authenticate_publickey(username, PrivateKeyWithHashAlg::new(Arc::new(key), rsa_hash)).await?;
+                    if note(r, &mut remaining) {
+                        return Ok(to_save);
+                    }
                 }
             }
             "keyboard-interactive" => {
@@ -684,17 +904,25 @@ async fn authenticate(handle: &mut Handle<Client>, s: &Value, username: &str, ag
                     continue;
                 }
                 kbd_attempts += 1;
+                let mut steps = 0; // questions asked in this attempt
                 let mut resp = handle.authenticate_keyboard_interactive_start(username, None::<String>).await?;
                 loop {
                     match resp {
                         KeyboardInteractiveAuthResponse::Success => return Ok(to_save),
                         KeyboardInteractiveAuthResponse::Failure { remaining_methods, .. } => {
+                            // Wrong answers: ask again.
+                            if steps > 0 && kbd_attempts < 3 && remaining_methods.contains(&MethodKind::KeyboardInteractive) {
+                                queue.push_front("keyboard-interactive".into());
+                            }
                             remaining = Some(remaining_methods.to_vec());
                             break;
                         }
                         KeyboardInteractiveAuthResponse::InfoRequest { name, instructions, prompts } => {
                             // Auto-answer a lone password prompt with the saved password once.
-                            let answers = if prompts.len() == 1 && !prompts[0].echo && !known_password.is_empty() && kbd_attempts == 1 {
+                            // (A second question is something else, such as a one-time code.)
+                            steps += usize::from(!prompts.is_empty());
+                            let answers = if prompts.len() == 1 && !prompts[0].echo && !known_password.is_empty() && !used_saved && steps == 1 {
+                                used_saved = true;
                                 vec![known_password.clone()]
                             } else if prompts.is_empty() {
                                 vec![]
@@ -702,7 +930,10 @@ async fn authenticate(handle: &mut Handle<Client>, s: &Value, username: &str, ag
                                 // A single hidden prompt is a password (macOS and many Linux servers
                                 // use keyboard-interactive for passwords) and can be saved;
                                 // multi-step MFA cannot.
-                                let is_password = prompts.len() == 1 && !prompts[0].echo;
+                                let is_password = prompts.len() == 1 && !prompts[0].echo && steps == 1;
+                                if !is_password {
+                                    to_save = None;
+                                }
                                 let res = asker
                                     .raw(json!({
                                         "kind": "kbdint",
@@ -722,7 +953,7 @@ async fn authenticate(handle: &mut Handle<Client>, s: &Value, username: &str, ag
                                         }
                                         a
                                     }
-                                    None => prompts.iter().map(|_| String::new()).collect(),
+                                    None => bail!("Authentication cancelled"),
                                 }
                             };
                             resp = handle.authenticate_keyboard_interactive_respond(answers).await?;
@@ -761,7 +992,7 @@ async fn authenticate(handle: &mut Handle<Client>, s: &Value, username: &str, ag
             _ => {}
         }
     }
-    bail!(AUTH_FAILED)
+    Err(auth_failed(&remaining))
 }
 
 fn needs_passphrase(e: &russh::keys::Error, had_passphrase: bool) -> bool {
@@ -781,24 +1012,56 @@ pub async fn open_shell(session: Value, ctx: Ctx, cols: u16, rows: u16, ev: Even
     let (mut read, write) = ch.split();
     let (tx, mut rx) = mpsc::unbounded_channel::<Ctl>();
     let username = client.username.clone();
+    // Typing has its own task: Ctrl+C must not wait behind output that is waiting for the screen.
+    let writer = tokio::spawn({
+        let client = client.clone();
+        async move {
+            while let Some(c) = rx.recv().await {
+                match c {
+                    Ctl::Write(d) => {
+                        if write.data_bytes(d).await.is_err() {
+                            break;
+                        }
+                    }
+                    Ctl::Resize(c, r) => {
+                        let _ = write.window_change(c as u32, r as u32, 0, 0).await;
+                    }
+                    Ctl::Break => {
+                        let _ = write.signal(Sig::INT).await;
+                    }
+                    Ctl::Close => break,
+                }
+            }
+            let _ = write.eof().await;
+            let _ = write.close().await;
+            client.close();
+        }
+    });
     tokio::spawn(async move {
         loop {
             tokio::select! {
                 m = read.wait() => match m {
-                    Some(ChannelMsg::Data { data }) => { let _ = ev.send(Event::Data(data.to_vec())); }
-                    Some(ChannelMsg::ExtendedData { data, .. }) => { let _ = ev.send(Event::Data(data.to_vec())); }
+                    Some(ChannelMsg::Data { data }) | Some(ChannelMsg::ExtendedData { data, .. }) => ev.data(data.to_vec()).await,
+                    // The only request that asks for an answer is the shell itself.
+                    Some(ChannelMsg::Failure) => {
+                        let _ = ev.send(Event::Error("The server refused to open a shell".into()));
+                        break;
+                    }
                     Some(ChannelMsg::Close) | None => break,
                     _ => {}
                 },
-                c = rx.recv() => match c {
-                    Some(Ctl::Write(d)) => { if write.data_bytes(d).await.is_err() { break } }
-                    Some(Ctl::Resize(c, r)) => { let _ = write.window_change(c as u32, r as u32, 0, 0).await; }
-                    Some(Ctl::Break) => { let _ = write.signal(Sig::INT).await; }
-                    Some(Ctl::Close) | None => { let _ = write.eof().await; let _ = write.close().await; break }
-                },
-                _ = client.wait_closed() => break,
+                _ = client.wait_closed() => {
+                    // Show what had already arrived (often the reason).
+                    while let Ok(Some(m)) = tokio::time::timeout(Duration::from_millis(300), read.wait()).await {
+                        if let ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. } = m {
+                            ev.data(data.to_vec()).await;
+                        }
+                    }
+                    break;
+                }
             }
         }
+        writer.abort();
         client.close();
         let _ = ev.send(Event::Close);
     });
@@ -810,9 +1073,8 @@ async fn open_shell_channel(client: &Arc<SshClient>, s: &Value, cols: u16, rows:
     if bool_at(s, &["ssh", "agentForward"]) && !agent_path(s).is_empty() {
         let _ = ch.agent_forward(false).await;
     }
-    if bool_at(s, &["ssh", "x11"]) {
-        let cookie = hex::encode(rand::random::<[u8; 16]>());
-        let _ = ch.request_x11(false, false, "MIT-MAGIC-COOKIE-1", cookie, 0).await;
+    if let Some(cookie) = client.x11_cookie {
+        let _ = ch.request_x11(false, false, X11_AUTH, hex::encode(cookie), 0).await;
     }
     if let Some(env) = s["env"].as_object() {
         for (k, v) in env {
@@ -823,4 +1085,37 @@ async fn open_shell_channel(client: &Arc<SshClient>, s: &Value, cols: u16, rows:
     ch.request_pty(false, &term, cols as u32, rows as u32, 0, 0, &[]).await?;
     ch.request_shell(true).await?;
     Ok(ch)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup(big: bool, name: &[u8], data: &[u8]) -> Vec<u8> {
+        let n = |v: usize| if big { (v as u16).to_be_bytes() } else { (v as u16).to_le_bytes() };
+        let mut p = vec![if big { b'B' } else { b'l' }, 0];
+        for v in [11, 0, name.len(), data.len(), 0] {
+            p.extend(n(v));
+        }
+        for part in [name, data] {
+            p.extend(part);
+            p.resize(p.len().next_multiple_of(4), 0);
+        }
+        p
+    }
+
+    #[tokio::test]
+    async fn x11_cookie_is_checked_and_replaced() {
+        let (fake, real) = ([7u8; 16], [9u8; 16]);
+        for big in [true, false] {
+            let good = setup(big, X11_AUTH.as_bytes(), &fake);
+            assert_eq!(check_x11_setup(&mut &good[..], &fake, Some(&real)).await.unwrap(), setup(big, X11_AUTH.as_bytes(), &real));
+            assert_eq!(check_x11_setup(&mut &good[..], &fake, None).await.unwrap(), setup(big, b"", b""));
+            for bad in
+                [setup(big, X11_AUTH.as_bytes(), &real), setup(big, b"", b""), setup(big, X11_AUTH.as_bytes(), &fake[..8]), b"GET / HTTP/1.0\r\n\r\n".to_vec()]
+            {
+                assert!(check_x11_setup(&mut &bad[..], &fake, Some(&real)).await.is_err());
+            }
+        }
+    }
 }

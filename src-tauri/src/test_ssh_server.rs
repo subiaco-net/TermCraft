@@ -20,6 +20,10 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 #[derive(Default)]
 pub struct Stats {
     pub tunnels: AtomicUsize,
+    /// The client's answer to an X11 channel nobody asked for (opened with every session).
+    pub x11_answer: parking_lot::Mutex<Option<String>>,
+    /// Public keys offered.
+    pub keys_offered: AtomicUsize,
     pub execs: Mutex<Vec<String>>,
 }
 
@@ -58,19 +62,33 @@ fn methods() -> MethodSet {
     MethodSet::from(&[MethodKind::Password, MethodKind::KeyboardInteractive][..])
 }
 
-fn reject() -> Auth {
-    Auth::Reject { proceed_with_methods: Some(methods()), partial_success: false }
+/// What `user` may still try: only keys for "keyuser", everything else for the others.
+fn reject(user: &str) -> Auth {
+    let left = if user == "keyuser" { MethodSet::from(&[MethodKind::PublicKey][..]) } else { methods() };
+    Auth::Reject { proceed_with_methods: Some(left), partial_success: false }
 }
 
 impl russh::server::Handler for Conn {
     type Error = russh::Error;
 
-    async fn auth_none(&mut self, _user: &str) -> Result<Auth, Self::Error> {
-        Ok(reject())
+    async fn auth_none(&mut self, user: &str) -> Result<Auth, Self::Error> {
+        Ok(reject(user))
+    }
+
+    /// "keyuser" can only log in with a key, and only an Ed25519 one.
+    async fn auth_publickey(&mut self, user: &str, key: russh::server::VerifiedPublicKey<'_>) -> Result<Auth, Self::Error> {
+        self.stats.keys_offered.fetch_add(1, Ordering::SeqCst);
+        if user != "keyuser" {
+            return Ok(reject(user));
+        }
+        if key.public_key.algorithm() == Algorithm::Ed25519 {
+            return Ok(Auth::Accept);
+        }
+        Ok(reject(user))
     }
 
     async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
-        Ok(if password == "secret" && ["tester", "u", "j"].contains(&user) { Auth::Accept } else { reject() })
+        Ok(if password == "secret" && ["tester", "u", "j"].contains(&user) { Auth::Accept } else { reject(user) })
     }
 
     async fn auth_keyboard_interactive<'a>(&'a mut self, user: &str, _sub: &str, response: Option<Response<'a>>) -> Result<Auth, Self::Error> {
@@ -80,19 +98,19 @@ impl russh::server::Handler for Conn {
             }
             Some(mut r) => {
                 let answer = r.next().map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-                Ok(if user == "tester" && answer == "secret" { Auth::Accept } else { reject() })
+                Ok(if user == "tester" && answer == "secret" { Auth::Accept } else { reject(user) })
             }
         }
     }
 
-    async fn channel_open_session(
-        &mut self,
-        channel: Channel<Msg>,
-        reply: russh::server::ChannelOpenHandle,
-        _session: &mut Session,
-    ) -> Result<(), Self::Error> {
+    async fn channel_open_session(&mut self, channel: Channel<Msg>, reply: russh::server::ChannelOpenHandle, session: &mut Session) -> Result<(), Self::Error> {
         self.channels.insert(channel.id(), channel);
         reply.accept().await;
+        let (h, stats) = (session.handle(), self.stats.clone());
+        tokio::spawn(async move {
+            let r = h.channel_open_x11("127.0.0.1", 6000).await;
+            *stats.x11_answer.lock() = Some(r.map_or_else(|e| format!("{e:?}"), |_| "opened".into()));
+        });
         Ok(())
     }
 
@@ -293,12 +311,10 @@ impl russh_sftp::server::Handler for Sftp {
 }
 
 pub async fn start(root: PathBuf) -> TestServer {
-    let config = russh::server::Config {
-        auth_rejection_time: std::time::Duration::from_millis(0),
-        auth_rejection_time_initial: Some(std::time::Duration::from_millis(0)),
-        keys: vec![PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap()],
-        ..Default::default()
-    };
+    let mut config = russh::server::Config::default();
+    config.auth_rejection_time = std::time::Duration::from_millis(0);
+    config.auth_rejection_time_initial = Some(std::time::Duration::from_millis(0));
+    config.keys = vec![PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap()];
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let stats = Arc::new(Stats::default());

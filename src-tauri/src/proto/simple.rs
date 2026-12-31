@@ -18,7 +18,7 @@ pub async fn tcp_connect(session: &Value, default_port: u16) -> Result<TcpStream
     let host = str_at(session, &["host"]);
     let port = num_at(session, &["port"], default_port as f64) as u16;
     let secs = num_at(session, &["ssh", "readyTimeout"], 20.0);
-    let sock = tokio::time::timeout(Duration::from_secs_f64(secs), TcpStream::connect((host.as_str(), port)))
+    let sock = tokio::time::timeout(Duration::from_secs_f64(secs), super::tcp_connect(&host, port))
         .await
         .map_err(|_| anyhow!("Timed out after {secs} s (host unreachable or port filtered)"))??;
     sock.set_nodelay(true)?;
@@ -28,11 +28,23 @@ pub async fn tcp_connect(session: &Value, default_port: u16) -> Result<TcpStream
 }
 
 /// Pump a TCP socket: incoming bytes through `on_read`, commands through `on_ctl`.
-async fn pump<R, C>(mut sock: TcpStream, mut ctl: mpsc::UnboundedReceiver<Ctl>, ev: EventTx, mut on_read: R, mut on_ctl: C)
+async fn pump<R, C>(sock: TcpStream, mut ctl: mpsc::UnboundedReceiver<Ctl>, ev: EventTx, mut on_read: R, mut on_ctl: C)
 where
     R: FnMut(&[u8]) -> (Vec<u8>, Vec<u8>) + Send,
     C: FnMut(Ctl) -> Option<Vec<u8>> + Send,
 {
+    // Writing has its own task: a peer that stops reading until its own output is taken would
+    // otherwise block both sides.
+    let (mut sock, mut out_sock) = sock.into_split();
+    let (out, mut out_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+    let mut writer = tokio::spawn(async move {
+        while let Some(d) = out_rx.recv().await {
+            if out_sock.write_all(&d).await.is_err() {
+                return;
+            }
+        }
+        let _ = out_sock.shutdown().await;
+    });
     let mut buf = vec![0u8; 65536];
     loop {
         tokio::select! {
@@ -40,20 +52,23 @@ where
                 Ok(0) => break,
                 Ok(n) => {
                     let (data, reply) = on_read(&buf[..n]);
-                    if !reply.is_empty() && sock.write_all(&reply).await.is_err() { break }
-                    if !data.is_empty() { let _ = ev.send(Event::Data(data)); }
+                    if !reply.is_empty() && out.send(reply).is_err() { break }
+                    if !data.is_empty() { ev.data(data).await; }
                 }
                 Err(e) => { let _ = ev.send(Event::Error(e.to_string())); break }
             },
             c = ctl.recv() => match c {
                 None | Some(Ctl::Close) => break,
-                Some(c) => if let Some(out) = on_ctl(c) {
-                    if !out.is_empty() && sock.write_all(&out).await.is_err() { break }
+                Some(c) => if let Some(d) = on_ctl(c) {
+                    if !d.is_empty() && out.send(d).is_err() { break }
                 },
             },
         }
     }
-    let _ = sock.shutdown().await;
+    drop(out); // the writer sends what is left, then closes
+    if tokio::time::timeout(Duration::from_millis(500), &mut writer).await.is_err() {
+        writer.abort();
+    }
     let _ = ev.send(Event::Close);
 }
 
@@ -150,7 +165,7 @@ mod tests {
 
     #[tokio::test]
     async fn unreachable_host_fails_within_the_timeout() {
-        let (ev, _rx) = mpsc::unbounded_channel();
+        let (ev, _rx) = crate::proto::events();
         let t0 = std::time::Instant::now();
         let r =
             connect_telnet(&json!({ "protocol": "telnet", "host": "192.0.2.1", "port": 23, "terminal": {}, "ssh": { "readyTimeout": 1 } }), 80, 24, ev).await;
@@ -174,7 +189,7 @@ mod tests {
             }
             got
         });
-        let (ev, mut rx) = mpsc::unbounded_channel();
+        let (ev, mut rx) = crate::proto::events();
         let conn = connect_telnet(&json!({ "host": "127.0.0.1", "port": port, "terminal": { "termType": "vt100" } }), 100, 30, ev).await.unwrap();
         let mut text = Vec::new();
         while text.len() < 3 {

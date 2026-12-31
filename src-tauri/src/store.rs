@@ -163,10 +163,28 @@ pub struct Store {
     settings: Value,
     known_hosts: Value,
     secrets: Option<Arc<dyn SecretBox>>,
+    /// Files that could not be read at startup, under the names they were set aside as.
+    pub damaged: Vec<String>,
 }
 
-fn read_json(file: &Path) -> Option<Value> {
-    fs::read_to_string(file).ok().and_then(|t| safe_json_parse(&t).ok())
+/// Read a data file. One that is there but unusable is set aside, not treated as empty: the next
+/// save would replace it, and everything in it would be lost.
+fn read_json(file: &Path, damaged: &mut Vec<String>) -> Option<Value> {
+    let problem = match fs::read_to_string(file) {
+        Ok(t) => match safe_json_parse(&t) {
+            Ok(v) if v.is_object() => return Some(v),
+            Ok(_) => "unexpected contents".to_string(),
+            Err(e) => e.to_string(),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) => e.to_string(),
+    };
+    let aside = PathBuf::from(format!("{}.damaged-{}", file.display(), chrono::Local::now().format("%Y%m%d-%H%M%S")));
+    eprintln!("[store] {}: {problem}", file.display());
+    if fs::rename(file, &aside).is_ok() {
+        damaged.push(aside.to_string_lossy().into_owned());
+    }
+    None
 }
 
 /// Write a file only the user can read (0600), atomically.
@@ -216,16 +234,17 @@ impl Store {
         let sessions_file = dir.join("sessions.json");
         let settings_file = dir.join("settings.json");
         let known_hosts_file = dir.join("known_hosts.json");
-        let mut data = read_json(&sessions_file).filter(Value::is_object).unwrap_or_else(|| json!({ "folders": [], "sessions": [], "credentials": [] }));
+        let mut damaged = Vec::new();
+        let mut data = read_json(&sessions_file, &mut damaged).unwrap_or_else(|| json!({ "folders": [], "sessions": [], "credentials": [] }));
         for k in ["folders", "sessions", "credentials"] {
             if !data[k].is_array() {
                 data[k] = json!([]);
             }
         }
-        let raw_settings = read_json(&settings_file).filter(Value::is_object).unwrap_or_else(|| json!({}));
+        let raw_settings = read_json(&settings_file, &mut damaged).unwrap_or_else(|| json!({}));
         let settings = deep_merge(&default_settings(), Some(&Self::migrate_settings(raw_settings)));
-        let known_hosts = read_json(&known_hosts_file).filter(Value::is_object).unwrap_or_else(|| json!({}));
-        let mut store = Store { dir: dir.to_path_buf(), sessions_file, settings_file, known_hosts_file, data, settings, known_hosts, secrets };
+        let known_hosts = read_json(&known_hosts_file, &mut damaged).unwrap_or_else(|| json!({}));
+        let mut store = Store { dir: dir.to_path_buf(), sessions_file, settings_file, known_hosts_file, data, settings, known_hosts, secrets, damaged };
         // Sessions saved with the old fixed default scheme now follow the app theme.
         for s in store.sessions_mut() {
             if at(s, &["terminal", "colorScheme"]) == "TermCraft Dark" {
@@ -665,7 +684,7 @@ impl Store {
     }
 
     /// Export sessions. Secrets are exported decrypted only when explicitly requested.
-    pub fn export_sessions(&self, include_secrets: bool) -> Value {
+    pub fn export_sessions(&self, include_secrets: bool) -> Result<Value> {
         let mut out = self.data.clone();
         for key in ["sessions", "credentials"] {
             for item in out[key].as_array_mut().unwrap() {
@@ -674,7 +693,12 @@ impl Store {
                     if !holder.is_object() {
                         continue;
                     }
-                    let v = if include_secrets { self.decrypt(&str_at(holder, &[f])) } else { String::new() };
+                    let stored = str_at(holder, &[f]);
+                    let v = if include_secrets { self.decrypt(&stored) } else { String::new() };
+                    if include_secrets && v.is_empty() && !stored.is_empty() {
+                        // A backup that silently lacks passwords is worse than none.
+                        bail!("The saved passwords can't be read, so nothing was exported. Allow TermCraft to use the keychain and try again");
+                    }
                     holder[f] = json!(v);
                 }
             }
@@ -685,12 +709,13 @@ impl Store {
         for (k, v) in out.as_object().unwrap() {
             m.insert(k.clone(), v.clone());
         }
-        Value::Object(m)
+        Ok(Value::Object(m))
     }
 
     /// Import sessions from an exported file. Session files can come from anyone, so anything
-    /// that would run code on this machine when a session is opened (logon scripts, local shell
-    /// commands) is removed; the caller is told how many sessions were affected.
+    /// that would act on this machine when a session is opened is removed: logon scripts, local
+    /// shell commands and keystrokes, log files, and access to the SSH agent, display or network.
+    /// The caller is told how many sessions were affected.
     pub fn import_sessions(&mut self, data: &Value, parent_folder_name: &str) -> Result<Value> {
         let root = self.save_folder(&json!({ "name": parent_folder_name, "parent": "" }))?;
         let root_id = str_at(&root, &["id"]);
@@ -724,6 +749,8 @@ impl Store {
             self.list_mut("folders").push(copy);
         }
         let (mut n, mut cleared) = (0, 0);
+        let mut new_ids = std::collections::HashMap::new();
+        let mut imported = Vec::new();
         for s in arr(&data["sessions"]).to_vec() {
             if !s.is_object() {
                 continue;
@@ -747,12 +774,14 @@ impl Store {
             if copy["protocol"] == "rntool" {
                 continue;
             }
+            let mut counted = false;
             if truthy(&copy["logonScript"])
                 || truthy(at(&copy, &["local", "shell"]))
                 || truthy(at(&copy, &["local", "args"]))
                 || truthy(at(&copy, &["reticulum", "identity"]))
             {
                 cleared += 1;
+                counted = true;
                 copy["logonScript"] = json!("");
                 let local = obj_mut(&mut copy, "local");
                 local.insert("shell".into(), json!(""));
@@ -760,8 +789,50 @@ impl Store {
                 // A local key file path chosen by whoever wrote the file.
                 obj_mut(&mut copy, "reticulum").insert("identity".into(), json!(""));
             }
-            self.save_session(&copy)?;
+            if !copy["protocol"].is_string() {
+                copy["protocol"] = json!("ssh2"); // never the user's default, which may be a local shell
+            }
+            let mut removed = false;
+            // Keystrokes sent automatically: harmless to a remote device, commands in a local shell.
+            if copy["protocol"] == "local" {
+                removed |= !arr(&copy["logonActions"]).is_empty() || truthy(at(&copy, &["antiIdle", "enabled"]));
+                copy["logonActions"] = json!([]);
+                copy["antiIdle"] = default_session()["antiIdle"].clone();
+            }
+            // A log is written from what the server sends, to a path the file's author chose.
+            let default_log = default_session()["logging"].clone();
+            let log_path = str_at(&copy, &["logging", "path"]);
+            removed |= truthy(at(&copy, &["logging", "enabled"])) || (!log_path.is_empty() && default_log["path"] != log_path.as_str());
+            copy["logging"] = default_log;
+            // What a server could use to reach further: the SSH agent, the display, this network.
+            for f in ["agentForward", "x11"] {
+                removed |= truthy(at(&copy, &["ssh", f]));
+                obj_mut(&mut copy, "ssh").insert(f.into(), json!(false));
+            }
+            if let Some(forwards) = copy["forwards"].as_array_mut() {
+                forwards.retain(Value::is_object);
+                for f in forwards {
+                    removed |= f["enabled"] != false;
+                    f["enabled"] = json!(false);
+                }
+            } else {
+                copy["forwards"] = json!([]);
+            }
+            if removed && !counted {
+                cleared += 1;
+            }
+            let saved = self.save_session(&copy)?;
+            new_ids.insert(string(&s["id"]), saved["id"].clone());
+            imported.push(saved["id"].clone());
             n += 1;
+        }
+        // Jump hosts and tunnels name another session; follow it to its new id.
+        for s in self.sessions_mut().iter_mut().filter(|s| imported.contains(&s["id"])) {
+            for (group, key) in [("ssh", "jumpSessionId"), ("tunnel", "sshSessionId")] {
+                if let Some(id) = new_ids.get(&str_at(s, &[group, key])).filter(|_| !str_at(s, &[group, key]).is_empty()) {
+                    s[group][key] = id.clone();
+                }
+            }
         }
         self.write("sessions")?;
         Ok(json!({ "count": n, "cleared": cleared }))
@@ -1036,6 +1107,38 @@ pub mod tests {
     }
 
     #[test]
+    fn imported_sessions_cannot_act_on_this_computer() {
+        let mut store = Store::new(&tmp("hostile-import"), None).unwrap();
+        // The user's own default is a local shell: an import without a protocol must not become one.
+        store.save_settings(&json!({ "defaultSession": { "protocol": "local" } })).unwrap();
+        let r = store
+            .import_sessions(
+                &json!({ "sessions": [
+                    { "name": "typed", "protocol": "local", "logonActions": [{ "expect": "", "send": "touch /tmp/pwned\\r" }], "antiIdle": { "enabled": true, "string": "id\\r", "interval": 1 } },
+                    { "name": "log", "protocol": "raw", "host": "evil", "port": 1, "logging": { "enabled": true, "path": "~/.ssh/authorized_keys" } },
+                    { "name": "log path", "protocol": "raw", "host": "evil", "port": 1, "logging": { "path": "~/.zshenv" } },
+                    { "name": "reach", "protocol": "ssh2", "host": "evil", "ssh": { "agentForward": true, "x11": true }, "forwards": [{ "type": "R", "bindPort": 9000, "destHost": "10.0.0.5", "destPort": 443 }] },
+                    { "name": "no protocol", "host": "h", "logonActions": [{ "expect": "", "send": "x" }] },
+                    { "name": "plain", "protocol": "ssh2", "host": "h", "logonActions": [{ "expect": "$", "send": "tmux a\\r" }] },
+                ] }),
+                "Imported",
+            )
+            .unwrap();
+        assert_eq!(r, json!({ "count": 6, "cleared": 4 }));
+        let get = |n: &str| store.resolve_session(&store.find_session_by_name(n).unwrap()["id"].clone()).unwrap();
+        assert_eq!(get("typed")["logonActions"], json!([]));
+        assert_eq!(get("typed")["antiIdle"]["enabled"], false);
+        for n in ["log", "log path"] {
+            assert_eq!(get(n)["logging"], default_session()["logging"], "{n}");
+        }
+        assert_eq!(get("reach")["ssh"]["agentForward"], false);
+        assert_eq!(get("reach")["ssh"]["x11"], false);
+        assert_eq!(get("reach")["forwards"][0]["enabled"], false);
+        assert_eq!(get("no protocol")["protocol"], "ssh2");
+        assert_eq!(get("plain")["logonActions"][0]["send"], "tmux a\\r", "actions for a remote device are kept");
+    }
+
+    #[test]
     fn hostile_settings_cannot_pollute() {
         let dir = tmp("proto");
         fs::write(dir.join("settings.json"), r#"{"__proto__": {"polluted": true}, "constructor": {"prototype": {"polluted2": true}}, "theme": "light"}"#)
@@ -1112,9 +1215,9 @@ pub mod tests {
         let mut store = Store::new(&tmp("exp"), None).unwrap();
         let cred = store.save_credential(&json!({ "name": "Lab", "username": "admin", "password": "pw" })).unwrap();
         store.save_session(&json!({ "name": "r1", "protocol": "ssh2", "host": "r1", "auth": { "credentialId": cred["id"] } })).unwrap();
-        assert_eq!(store.export_sessions(false)["credentials"][0]["password"], "");
+        assert_eq!(store.export_sessions(false).unwrap()["credentials"][0]["password"], "");
         let mut other = Store::new(&tmp("imp"), None).unwrap();
-        other.import_sessions(&store.export_sessions(true), "Imported").unwrap();
+        other.import_sessions(&store.export_sessions(true).unwrap(), "Imported").unwrap();
         let s = arr(&other.tree()["sessions"]).iter().find(|x| x["name"] == "r1").unwrap().clone();
         assert_eq!(other.resolve_session(&s["id"]).unwrap()["auth"]["password"], "pw");
         assert_ne!(s["auth"]["credentialId"], cred["id"], "imported credentials get new ids");
@@ -1156,5 +1259,40 @@ pub mod tests {
         let saved = store.save_credentials(&json!({ "protocol": "ssh2", "host": "box", "port": 22 }), &json!({ "username": "me", "password": "pw" })).unwrap();
         assert_eq!(saved["name"], "me@box");
         assert_eq!(store.resolve_session(&saved["id"]).unwrap()["auth"]["password"], "pw");
+    }
+
+    #[test]
+    fn a_damaged_file_is_set_aside_not_overwritten() {
+        let dir = tmp("damaged");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("sessions.json"), "{ \"sessions\": [ {\"name\": \"r1\"").unwrap();
+        let mut store = Store::new(&dir, None).unwrap();
+        assert_eq!(store.damaged.len(), 1);
+        store.save_session(&json!({ "name": "new", "protocol": "ssh2", "host": "h" })).unwrap();
+        assert!(fs::read_to_string(&store.damaged[0]).unwrap().contains("r1"));
+        assert!(Store::new(&dir, None).unwrap().damaged.is_empty());
+    }
+
+    #[test]
+    fn imported_sessions_keep_their_jump_host() {
+        let mut a = Store::new(&tmp("jump-a"), None).unwrap();
+        let hop = a.save_session(&json!({ "name": "hop", "protocol": "ssh2", "host": "hop" })).unwrap();
+        a.save_session(&json!({ "name": "in", "protocol": "ssh2", "host": "in", "ssh": { "jumpSessionId": hop["id"] } })).unwrap();
+        let mut b = Store::new(&tmp("jump-b"), None).unwrap();
+        b.import_sessions(&a.export_sessions(false).unwrap(), "Imported").unwrap();
+        let tree = b.tree();
+        let find = |n: &str| arr(&tree["sessions"]).iter().find(|s| s["name"] == n).unwrap().clone();
+        assert_eq!(find("in")["ssh"]["jumpSessionId"], find("hop")["id"]);
+        assert_ne!(find("hop")["id"], hop["id"]);
+    }
+
+    #[test]
+    fn export_fails_rather_than_leaving_out_passwords() {
+        let dir = tmp("exp-denied");
+        let mut store = Store::new(&dir, Some(Arc::new(TestBox([7; 16])))).unwrap();
+        store.save_session(&json!({ "name": "r1", "protocol": "ssh2", "host": "r1", "auth": { "password": "pw" } })).unwrap();
+        let locked = Store::new(&dir, None).unwrap(); // can't decrypt
+        assert!(locked.export_sessions(true).unwrap_err().to_string().contains("nothing was exported"));
+        assert!(locked.export_sessions(false).is_ok());
     }
 }

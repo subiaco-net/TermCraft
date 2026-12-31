@@ -63,7 +63,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, state: &Value, copyright: &str) -> 
     }
 
     let mut file = SubmenuBuilder::new(app, "File")
-        .item(&item("Quick Connect…", "quickConnect", Some(m("Q")))?)
+        .item(&item("Quick Connect…", "quickConnect", Some(if MAC { "Cmd+N".into() } else { m("Q") }))?)
         .item(&item("Connect…  (Session Manager)", "connectDialog", Some(m("O")))?)
         .item(&item("Connect in Tab…", "connectDialog#2", Some(m("T")))?)
         .item(&item("New Local Shell Tab", "localShell", Some(m("L")))?)
@@ -86,8 +86,14 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, state: &Value, copyright: &str) -> 
     }
     menu.append(&file.build()?)?;
 
+    let mut edit = SubmenuBuilder::new(app, "Edit");
+    if MAC {
+        // Text fields only get these shortcuts from the menu.
+        edit =
+            edit.item(&PredefinedMenuItem::undo(app, None)?).item(&PredefinedMenuItem::redo(app, None)?).separator().item(&PredefinedMenuItem::cut(app, None)?);
+    }
     menu.append(
-        &SubmenuBuilder::new(app, "Edit")
+        &edit
             .item(&item("Copy", "copy", Some(m("C")))?)
             .item(&item("Paste", "paste", Some(m("V")))?)
             .item(&item("Copy and Paste", "copyPaste", None)?)

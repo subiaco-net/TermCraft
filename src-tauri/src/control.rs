@@ -69,6 +69,15 @@ async fn handle(app: &Arc<App>, req: &Value, seq: &AtomicU64) -> anyhow::Result<
             w.set_size(tauri::LogicalSize::new(req["width"].as_f64().unwrap_or(1280.0), req["height"].as_f64().unwrap_or(800.0)))?;
             Ok(Value::Null)
         }
+        // What the window reports while something is dragged over it and dropped.
+        "drag" => {
+            use tauri::Emitter;
+            let p = json!({ "paths": req["paths"], "position": { "x": req["x"], "y": req["y"] } });
+            for e in ["tauri://drag-enter", "tauri://drag-over", "tauri://drag-drop"] {
+                app.handle.emit(e, p.clone())?;
+            }
+            Ok(Value::Null)
+        }
         "url" => Ok(json!(w.url()?.to_string())),
         "dataDir" => Ok(json!(app.data_dir.to_string_lossy())),
         "quit" => {

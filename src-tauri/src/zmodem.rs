@@ -337,7 +337,7 @@ async fn send_inner(z: &mut ZReader, files: &[PathBuf], signal: &Signal, progres
         let meta = tokio::fs::metadata(file).await?;
         let mtime = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
         let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let mut info: Vec<u8> = name.chars().map(|c| if (c as u32) < 256 { c as u8 } else { b'?' }).collect();
+        let mut info: Vec<u8> = name.clone().into_bytes();
         info.push(0);
         info.extend_from_slice(format!("{} {:o} 100644 0 {} {}", data.len(), mtime, files.len() - i, bytes_left).as_bytes());
         info.push(0);
@@ -547,14 +547,14 @@ async fn receive_inner(
                     zrinit(z);
                     continue;
                 }
-                let text: String = sp.data.iter().map(|&b| b as char).collect();
+                let text = crate::xmodem::header_text(&sp.data);
                 let mut parts = text.splitn(2, '\0');
                 let raw_name = parts.next().unwrap_or("").to_string();
                 let meta = parts.next().unwrap_or("");
                 close_cur(cur, false, saved).await?;
                 let file = target_path(dir, &raw_name);
-                let tmp = PathBuf::from(format!("{}.part", file.display()));
-                let fh = tokio::fs::File::create(&tmp).await?;
+                let tmp = crate::xmodem::part_path(&file);
+                let fh = tokio::fs::File::create_new(&tmp).await?;
                 let size = meta.split(['\0', ' ']).next().unwrap_or("").parse::<u64>().unwrap_or(0);
                 let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 *cur = Some(Current { file, tmp, fh, pos: 0, size, name });

@@ -29,13 +29,14 @@ const PRELUDE: &str = include_str!("script_prelude.js");
 pub trait Host: Send + Sync {
     fn write(&self, tab: &str, data: &str) -> bool;
     fn send_break(&self, tab: &str);
-    fn wait_for(&self, tab: &str, patterns: Vec<String>, timeout_ms: u64) -> (i64, String);
+    /// Both waits end early when `cancelled` is set.
+    fn wait_for(&self, tab: &str, patterns: Vec<String>, timeout_ms: u64, cancelled: &AtomicBool) -> (i64, String);
     fn state(&self, tab: &str) -> Option<String>;
     fn session(&self, tab: &str) -> Option<Value>;
     fn disconnect(&self, tab: &str);
     fn log(&self, tab: &str, start: bool, file: Option<String>) -> Option<String>;
     fn info(&self, tab: &str, msg: &str);
-    fn request(&self, kind: &str, payload: Value) -> Value;
+    fn request(&self, kind: &str, payload: Value, cancelled: &AtomicBool) -> Value;
     fn store_tree(&self) -> Value;
 }
 
@@ -47,6 +48,19 @@ pub struct AppHost {
     pub rt: tokio::runtime::Handle,
 }
 
+/// Wait for `f`, or None as soon as the script is cancelled.
+async fn unless<T>(cancelled: &AtomicBool, f: impl std::future::Future<Output = T>) -> Option<T> {
+    let stop = async {
+        while !cancelled.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    tokio::select! {
+        r = f => Some(r),
+        _ = stop => None,
+    }
+}
+
 impl Host for AppHost {
     fn write(&self, tab: &str, data: &str) -> bool {
         self.manager.write(tab, data, true)
@@ -54,8 +68,8 @@ impl Host for AppHost {
     fn send_break(&self, tab: &str) {
         self.manager.send_break(tab)
     }
-    fn wait_for(&self, tab: &str, patterns: Vec<String>, timeout_ms: u64) -> (i64, String) {
-        self.rt.block_on(self.manager.wait_for(tab, patterns, timeout_ms))
+    fn wait_for(&self, tab: &str, patterns: Vec<String>, timeout_ms: u64, cancelled: &AtomicBool) -> (i64, String) {
+        self.rt.block_on(unless(cancelled, self.manager.wait_for(tab, patterns, timeout_ms))).unwrap_or((-1, String::new()))
     }
     fn state(&self, tab: &str) -> Option<String> {
         self.manager.state(tab)
@@ -79,8 +93,8 @@ impl Host for AppHost {
             self.manager.info(tab, &format!("[script] {msg}"), 36);
         }
     }
-    fn request(&self, kind: &str, payload: Value) -> Value {
-        self.rt.block_on(self.bus.request(kind, payload))
+    fn request(&self, kind: &str, payload: Value, cancelled: &AtomicBool) -> Value {
+        self.rt.block_on(unless(cancelled, self.bus.request(kind, payload))).unwrap_or(Value::Null)
     }
     fn store_tree(&self) -> Value {
         self.store.lock().tree()
@@ -114,11 +128,47 @@ fn sh(cmd: &str) -> std::process::Command {
     }
 }
 
-fn run_output(mut cmd: std::process::Command, cwd: &Value) -> Result<std::process::Output> {
+/// Run a program for a script and collect its output. Cancelling the script ends the program and
+/// whatever it started.
+fn run_output(mut cmd: std::process::Command, cwd: &Value, cancelled: &AtomicBool) -> Result<std::process::Output> {
+    use std::io::Read;
+    use std::process::Stdio;
     if let Some(d) = cwd.as_str() {
         cmd.current_dir(expand_tilde(d));
     }
-    Ok(cmd.stdin(std::process::Stdio::null()).output()?)
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    fn collect(mut r: impl Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
+        std::thread::spawn(move || {
+            let mut b = Vec::new();
+            let _ = r.read_to_end(&mut b);
+            b
+        })
+    }
+    let out = collect(child.stdout.take().unwrap());
+    let err = collect(child.stderr.take().unwrap());
+    let mut status = None;
+    // Done when it has ended and nothing it started still holds its output.
+    while status.is_none() || !out.is_finished() || !err.is_finished() {
+        if cancelled.load(Ordering::SeqCst) {
+            #[cfg(unix)]
+            // SAFETY: a plain signal to the process group created above.
+            unsafe {
+                libc::killpg(child.id() as i32, libc::SIGKILL);
+            }
+            #[cfg(windows)]
+            let _ = std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &child.id().to_string()]).output();
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(anyhow!("Script cancelled"));
+        }
+        if status.is_none() {
+            status = child.try_wait()?;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    Ok(std::process::Output { status: status.unwrap(), stdout: out.join().unwrap_or_default(), stderr: err.join().unwrap_or_default() })
 }
 
 impl ScriptEngine {
@@ -190,7 +240,7 @@ fn execute(host: Arc<dyn Host>, file: &str, code: &str, tab_id: Option<String>, 
                 "waitFor" => {
                     let pats: Vec<String> = arr(&a[1]).iter().map(string).collect();
                     let ms = a.get(2).and_then(|v| v.as_f64()).unwrap_or(0.0).max(0.0) as u64;
-                    let (i, before) = h.wait_for(&tab_of(0), pats, ms);
+                    let (i, before) = h.wait_for(&tab_of(0), pats, ms, &cx);
                     json!([i, before])
                 }
                 "state" => json!(h.state(&tab_of(0))),
@@ -204,7 +254,7 @@ fn execute(host: Arc<dyn Host>, file: &str, code: &str, tab_id: Option<String>, 
                     h.info(&tab, &s(0));
                     Value::Null
                 }
-                "request" => h.request(&s(0), a.get(1).cloned().unwrap_or(Value::Null)),
+                "request" => h.request(&s(0), a.get(1).cloned().unwrap_or(Value::Null), &cx),
                 "storeTree" => h.store_tree(),
                 "sleep" => {
                     let mut left = a.first().and_then(|v| v.as_f64()).unwrap_or(0.0).max(0.0) as u64;
@@ -262,7 +312,7 @@ fn execute(host: Arc<dyn Host>, file: &str, code: &str, tab_id: Option<String>, 
                     json!({ "size": m.len(), "dir": m.is_dir(), "file": m.is_file(), "mtimeMs": mtime })
                 }
                 "cp.exec" => {
-                    let o = run_output(sh(&s(0)), a.get(1).unwrap_or(&Value::Null)).map_err(|e| js_err(&ctx, e))?;
+                    let o = run_output(sh(&s(0)), a.get(1).unwrap_or(&Value::Null), &cx).map_err(|e| js_err(&ctx, e))?;
                     if !o.status.success() {
                         return Err(js_err(&ctx, format!("Command failed: {}\n{}", s(0), String::from_utf8_lossy(&o.stderr))));
                     }
@@ -271,7 +321,7 @@ fn execute(host: Arc<dyn Host>, file: &str, code: &str, tab_id: Option<String>, 
                 "cp.execFile" | "cp.spawn" => {
                     let mut cmd = std::process::Command::new(s(0));
                     cmd.args(arr(&a[1]).iter().map(string));
-                    let o = run_output(cmd, a.get(2).unwrap_or(&Value::Null));
+                    let o = run_output(cmd, a.get(2).unwrap_or(&Value::Null), &cx);
                     if name == "cp.spawn" {
                         match o {
                             Ok(o) => json!({ "status": o.status.code(), "stdout": String::from_utf8_lossy(&o.stdout), "stderr": String::from_utf8_lossy(&o.stderr) }),
@@ -327,17 +377,8 @@ fn execute(host: Arc<dyn Host>, file: &str, code: &str, tab_id: Option<String>, 
         if cancelled.load(Ordering::SeqCst) {
             return Err(anyhow!("Script cancelled"));
         }
-        loop {
-            match rt.execute_pending_job() {
-                Ok(true) => continue,
-                Ok(false) => break,
-                Err(_) => {
-                    if cancelled.load(Ordering::SeqCst) {
-                        return Err(anyhow!("Script cancelled"));
-                    }
-                    break;
-                }
-            }
+        if context.with(|ctx| ctx.drain_jobs().is_err()) && cancelled.load(Ordering::SeqCst) {
+            return Err(anyhow!("Script cancelled"));
         }
         let (done, err, next): (i32, Option<String>, f64) = context.with(|ctx| {
             let g = ctx.globals();
@@ -407,7 +448,7 @@ mod tests {
             true
         }
         fn send_break(&self, _tab: &str) {}
-        fn wait_for(&self, _tab: &str, patterns: Vec<String>, _ms: u64) -> (i64, String) {
+        fn wait_for(&self, _tab: &str, patterns: Vec<String>, _ms: u64, _c: &AtomicBool) -> (i64, String) {
             (patterns.len() as i64 - 1, "output-before".into())
         }
         fn state(&self, _tab: &str) -> Option<String> {
@@ -423,7 +464,7 @@ mod tests {
         fn info(&self, _tab: &str, msg: &str) {
             self.info.lock().push(msg.to_string());
         }
-        fn request(&self, kind: &str, _payload: Value) -> Value {
+        fn request(&self, kind: &str, _payload: Value, _c: &AtomicBool) -> Value {
             self.requests.lock().push(kind.to_string());
             if kind == "screenText" { json!(["line1", "line2"]) } else { json!("answer") }
         }
@@ -517,5 +558,26 @@ mod tests {
                 assert!(r.is_ok(), "{}: {}", e.path().display(), describe(&ctx, r.unwrap_err()));
             });
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cancelling_ends_a_program_and_its_children() {
+        let dir = crate::store::tests::tmp("script-cancel");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mark = dir.join("still-running");
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let c = cancelled.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            c.store(true, Ordering::SeqCst);
+        });
+        let t = std::time::Instant::now();
+        let r = run_output(sh(&format!("(sleep 2; touch '{}') & sleep 30", mark.display())), &Value::Null, &cancelled);
+        assert!(r.is_err() && t.elapsed() < Duration::from_secs(2));
+        std::thread::sleep(Duration::from_millis(2200));
+        assert!(!mark.exists(), "a child kept running");
+        let ok = run_output(sh("echo out; echo err >&2; exit 3"), &Value::Null, &AtomicBool::new(false)).unwrap();
+        assert_eq!((ok.stdout, ok.stderr, ok.status.code()), (b"out\n".to_vec(), b"err\n".to_vec(), Some(3)));
     }
 }

@@ -51,10 +51,9 @@ class FilePane {
         this.body)));
   }
 
-  join(name) {
-    if (this.side === 'remote') return (this.path.endsWith('/') ? this.path : this.path + '/') + name;
-    const sep = this.sep || '/';
-    return (this.path.endsWith(sep) ? this.path : this.path + sep) + name;
+  join(name, dir = this.path) {
+    const sep = this.side === 'remote' ? '/' : this.sep || '/';
+    return (dir.endsWith(sep) ? dir : dir + sep) + name;
   }
 
   async load(dir) {
@@ -150,26 +149,29 @@ class FilePane {
   }
 
   async mkdir() {
+    const dir = this.path; // the pane can change folders while the dialog is open
     const name = await promptDialog('New Folder', 'Folder name:');
-    if (name) this.op('mkdir', this.join(name));
+    if (name) this.op('mkdir', this.join(name, dir));
   }
 
   async rename() {
     const [name] = this.selected;
     if (!name) return;
+    const dir = this.path;
     const next = await promptDialog('Rename', `Rename "${name}" to:`, name);
-    if (next && next !== name) this.op('rename', this.join(name), this.join(next));
+    if (next && next !== name) this.op('rename', this.join(name, dir), this.join(next, dir));
   }
 
   async remove() {
     const names = [...this.selected];
     if (!names.length) return;
+    const paths = names.map((n) => this.join(n)); // before the dialog: the pane can change folders meanwhile
     const ok = await confirmDialog('Delete', `Permanently delete ${names.length === 1 ? `"${names[0]}"` : `${names.length} items`} (${this.side})?\nFolders are deleted recursively.`, 'Delete', true);
     if (!ok) return;
-    for (const n of names) {
+    for (const p of paths) {
       try {
-        if (this.side === 'local') await window.api.sftp.localOp('delete', this.join(n));
-        else await window.api.sftp.remoteOp(this.tab.id, 'delete', this.join(n));
+        if (this.side === 'local') await window.api.sftp.localOp('delete', p);
+        else await window.api.sftp.remoteOp(this.tab.id, 'delete', p);
       } catch (e) { toast(errMsg(e), 'error'); }
     }
     this.load(this.path);
@@ -179,8 +181,9 @@ class FilePane {
     const [name] = this.selected;
     const e = this.entries.find((x) => x.name === name);
     const oct = e ? [1, 4, 7].map((i) => e.mode.slice(i, i + 3).split('').reduce((n, c, j) => n + (c !== '-' ? [4, 2, 1][j] : 0), 0)).join('') : '644';
+    const dir = this.path;
     const mode = await promptDialog('Change Permissions', `Octal mode for "${name}":`, oct);
-    if (mode && /^[0-7]{3,4}$/.test(mode)) this.op('chmod', this.join(name), mode);
+    if (mode && /^[0-7]{3,4}$/.test(mode)) this.op('chmod', this.join(name, dir), mode);
   }
 
   onDrop(e) {
@@ -207,6 +210,7 @@ export class SftpTab {
     this.session = session;
     this.title = `SFTP: ${session.name || session.host}`;
     this.state = 'connecting';
+    this.status = {};
     this.showHidden = false;
     this.local = new FilePane(this, 'local');
     this.remote = new FilePane(this, 'remote');
@@ -273,7 +277,8 @@ export class SftpTab {
       bar.value = 100;
       pct.textContent = 'done';
       row.classList.add('done');
-      (kind === 'upload' ? this.remote : this.local).load(destDir);
+      const pane = kind === 'upload' ? this.remote : this.local;
+      if (pane.path === destDir) pane.load(destDir); // unless the user has moved on
       setTimeout(() => row.remove(), 8000);
     } catch (e) {
       pct.textContent = 'failed';

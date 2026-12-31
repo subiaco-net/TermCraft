@@ -84,7 +84,7 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | combine (Rust) | 4.6.9 | MIT |
 | concurrent-queue (Rust) | 2.5.0 | Apache-2.0 OR MIT |
 | const-oid (Rust) | 0.10.2 | Apache-2.0 OR MIT |
-| cookie (Rust) | 0.18.2 | MIT OR Apache-2.0 |
+| cookie (Rust) | 0.18.4 | MIT OR Apache-2.0 |
 | core_detect (Rust) | 1.0.0 | MIT/Apache-2.0 |
 | core-foundation (Rust) | 0.10.1 | MIT OR Apache-2.0 |
 | core-foundation-sys (Rust) | 0.8.7 | MIT OR Apache-2.0 |
@@ -97,7 +97,7 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | crossbeam-channel (Rust) | 0.5.17 | MIT OR Apache-2.0 |
 | crossbeam-utils (Rust) | 0.8.23 | MIT OR Apache-2.0 |
 | crunchy (Rust) | 0.2.4 | MIT |
-| crypto-bigint (Rust) | 0.7.5 | Apache-2.0 OR MIT |
+| crypto-bigint (Rust) | 0.7.12 | Apache-2.0 OR MIT |
 | crypto-common (Rust) | 0.1.7 | MIT OR Apache-2.0 |
 | crypto-common (Rust) | 0.2.2 | MIT OR Apache-2.0 |
 | crypto-primes (Rust) | 0.7.2 | Apache-2.0 OR MIT |
@@ -105,8 +105,8 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | cssparser-macros (Rust) | 0.7.1 | MPL-2.0 |
 | ctor (Rust) | 1.0.13 | Apache-2.0 OR MIT |
 | ctr (Rust) | 0.10.1 | MIT OR Apache-2.0 |
-| ctutils (Rust) | 0.4.3 | Apache-2.0 OR MIT |
-| curve25519-dalek (Rust) | 5.0.0 | BSD-3-Clause |
+| ctutils (Rust) | 0.4.9 | Apache-2.0 OR MIT |
+| curve25519-dalek (Rust) | 5.1.1 | BSD-3-Clause |
 | curve25519-dalek-derive (Rust) | 0.1.1 | MIT/Apache-2.0 |
 | darling (Rust) | 0.24.1 | MIT |
 | darling_core (Rust) | 0.24.1 | MIT |
@@ -139,10 +139,10 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | dtoa-short (Rust) | 0.3.5 | MPL-2.0 |
 | dunce (Rust) | 1.0.5 | CC0-1.0 OR MIT-0 OR Apache-2.0 |
 | dyn-clone (Rust) | 1.0.20 | MIT OR Apache-2.0 |
-| ecdsa (Rust) | 0.17.0 | Apache-2.0 OR MIT |
+| ecdsa (Rust) | 0.17.1 | Apache-2.0 OR MIT |
 | ed25519 (Rust) | 3.0.0 | Apache-2.0 OR MIT |
 | ed25519-dalek (Rust) | 3.0.0 | BSD-3-Clause |
-| elliptic-curve (Rust) | 0.14.1 | Apache-2.0 OR MIT |
+| elliptic-curve (Rust) | 0.14.3 | Apache-2.0 OR MIT |
 | embed_plist (Rust) | 1.2.2 | MIT OR Apache-2.0 |
 | encoding_rs (Rust) | 0.8.42 | (Apache-2.0 OR MIT) AND BSD-3-Clause |
 | endi (Rust) | 1.1.1 | MIT |
@@ -168,7 +168,7 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | foreign-types (Rust) | 0.5.0 | MIT/Apache-2.0 |
 | foreign-types-macros (Rust) | 0.2.4 | MIT/Apache-2.0 |
 | foreign-types-shared (Rust) | 0.3.1 | MIT/Apache-2.0 |
-| form_urlencoded (Rust) | 1.2.2 | MIT OR Apache-2.0 |
+| form_urlencoded (Rust) | 1.2.3 | MIT OR Apache-2.0 |
 | futures (Rust) | 0.3.34 | MIT OR Apache-2.0 |
 | futures-channel (Rust) | 0.3.34 | MIT OR Apache-2.0 |
 | futures-core (Rust) | 0.3.34 | MIT OR Apache-2.0 |
@@ -187,7 +187,6 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | gdkx11 (Rust) | 0.18.2 | MIT |
 | gdkx11-sys (Rust) | 0.18.2 | MIT |
 | generic-array (Rust) | 0.14.7 | MIT |
-| generic-array (Rust) | 1.4.5 | MIT |
 | gethostname (Rust) | 1.1.0 | Apache-2.0 |
 | getrandom (Rust) | 0.2.17 | MIT OR Apache-2.0 |
 | getrandom (Rust) | 0.3.4 | MIT OR Apache-2.0 |
@@ -287,7 +286,8 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | mime (Rust) | 0.3.17 | MIT OR Apache-2.0 |
 | miniz_oxide (Rust) | 0.8.9 | MIT OR Zlib OR Apache-2.0 |
 | miniz_oxide (Rust) | 0.9.1 | MIT OR Zlib OR Apache-2.0 |
-| mio (Rust) | 1.2.4 | MIT |
+| mio (Rust) | 1.2.6 | MIT |
+| ml-dsa (Rust) | 0.1.1 | Apache-2.0 OR MIT |
 | ml-kem (Rust) | 0.3.3 | Apache-2.0 OR MIT |
 | module-lattice (Rust) | 0.2.3 | Apache-2.0 OR MIT |
 | moxcms (Rust) | 0.8.1 | BSD-3-Clause OR Apache-2.0 |
@@ -335,7 +335,7 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | ordered-stream (Rust) | 0.2.0 | MIT OR Apache-2.0 |
 | p256 (Rust) | 0.14.0 | Apache-2.0 OR MIT |
 | p384 (Rust) | 0.14.0 | Apache-2.0 OR MIT |
-| p521 (Rust) | 0.14.0 | Apache-2.0 OR MIT |
+| p521 (Rust) | 0.14.1 | Apache-2.0 OR MIT |
 | pageant (Rust) | 0.2.4 | Apache-2.0 |
 | pango (Rust) | 0.18.3 | MIT |
 | pango-sys (Rust) | 0.18.0 | MIT |
@@ -353,7 +353,7 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | phf_shared (Rust) | 0.13.1 | MIT |
 | pin-project-lite (Rust) | 0.2.17 | Apache-2.0 OR MIT |
 | piper (Rust) | 0.2.5 | MIT OR Apache-2.0 |
-| pkcs1 (Rust) | 0.8.0-rc.4 | Apache-2.0 OR MIT |
+| pkcs1 (Rust) | 0.8.0 | Apache-2.0 OR MIT |
 | pkcs5 (Rust) | 0.8.1 | Apache-2.0 OR MIT |
 | pkcs8 (Rust) | 0.11.0 | Apache-2.0 OR MIT |
 | plain (Rust) | 0.2.3 | MIT/Apache-2.0 |
@@ -401,14 +401,14 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | rfc6979 (Rust) | 0.6.0 | Apache-2.0 OR MIT |
 | rfd (Rust) | 0.17.2 | MIT |
 | ring (Rust) | 0.17.14 | Apache-2.0 AND ISC |
-| rquickjs (Rust) | 0.14.0 | MIT |
-| rquickjs-core (Rust) | 0.14.0 | MIT |
-| rquickjs-sys (Rust) | 0.14.0 | MIT |
-| rsa (Rust) | 0.10.0-rc.18 | MIT OR Apache-2.0 |
-| russh (Rust) | 0.64.1 | Apache-2.0 |
-| russh-cryptovec (Rust) | 0.62.0 | Apache-2.0 |
+| rquickjs (Rust) | 0.15.0 | MIT |
+| rquickjs-core (Rust) | 0.15.0 | MIT |
+| rquickjs-sys (Rust) | 0.15.0 | MIT |
+| rsa (Rust) | 0.10.0 | MIT OR Apache-2.0 |
+| russh (Rust) | 0.67.1 | Apache-2.0 |
+| russh-cryptovec (Rust) | 0.66.2 | Apache-2.0 |
 | russh-sftp (Rust) | 3.0.1 | Apache-2.0 |
-| russh-util (Rust) | 0.52.0 | Apache-2.0 |
+| russh-util (Rust) | 0.66.0 | Apache-2.0 |
 | rustc-hash (Rust) | 2.1.3 | Apache-2.0 OR MIT |
 | rustix (Rust) | 1.1.5 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | rustversion (Rust) | 1.0.23 | MIT OR Apache-2.0 |
@@ -432,7 +432,7 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | serde_core (Rust) | 1.0.229 | MIT OR Apache-2.0 |
 | serde_derive (Rust) | 1.0.229 | MIT OR Apache-2.0 |
 | serde_derive_internals (Rust) | 0.29.1 | MIT OR Apache-2.0 |
-| serde_json (Rust) | 1.0.154 | MIT OR Apache-2.0 |
+| serde_json (Rust) | 1.0.158 | MIT OR Apache-2.0 |
 | serde_repr (Rust) | 0.1.21 | MIT OR Apache-2.0 |
 | serde_spanned (Rust) | 0.6.9 | MIT OR Apache-2.0 |
 | serde_spanned (Rust) | 1.1.2 | MIT OR Apache-2.0 |
@@ -465,9 +465,10 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | soup3-sys (Rust) | 0.5.0 | MIT |
 | spki (Rust) | 0.8.1 | Apache-2.0 OR MIT |
 | sponge-cursor (Rust) | 0.1.0 | MIT OR Apache-2.0 |
-| ssh-cipher (Rust) | 0.3.0 | Apache-2.0 OR MIT |
-| ssh-encoding (Rust) | 0.3.0 | Apache-2.0 OR MIT |
-| ssh-key (Rust) | 0.7.0-rc.11 | Apache-2.0 OR MIT |
+| ssh-cipher (Rust) | 0.4.0 | Apache-2.0 OR MIT |
+| ssh-derive (Rust) | 0.4.3 | Apache-2.0 OR MIT |
+| ssh-encoding (Rust) | 0.4.4 | Apache-2.0 OR MIT |
+| ssh-key (Rust) | 0.7.1 | Apache-2.0 OR MIT |
 | stable_deref_trait (Rust) | 1.2.1 | MIT OR Apache-2.0 |
 | string_cache (Rust) | 0.9.0 | MIT OR Apache-2.0 |
 | strsim (Rust) | 0.11.1 | MIT |
@@ -498,7 +499,7 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | time-macros (Rust) | 0.2.32 | MIT OR Apache-2.0 |
 | tinystr (Rust) | 0.8.4 | Unicode-3.0 |
 | tinyvec (Rust) | 1.13.3 | Zlib OR Apache-2.0 OR MIT |
-| tokio (Rust) | 1.54.0 | MIT |
+| tokio (Rust) | 1.55.1 | MIT |
 | tokio-macros (Rust) | 2.7.2 | MIT |
 | tokio-tungstenite (Rust) | 0.30.0 | MIT |
 | tokio-util (Rust) | 0.7.20 | MIT |
@@ -528,7 +529,7 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | unicode-segmentation (Rust) | 1.13.3 | MIT OR Apache-2.0 |
 | universal-hash (Rust) | 0.6.1 | MIT OR Apache-2.0 |
 | untrusted (Rust) | 0.9.0 | ISC |
-| url (Rust) | 2.5.8 | MIT OR Apache-2.0 |
+| url (Rust) | 2.5.9 | MIT OR Apache-2.0 |
 | urlpattern (Rust) | 0.6.0 | MIT |
 | utf8_iter (Rust) | 1.0.4 | Apache-2.0 OR MIT |
 | uuid (Rust) | 1.28.0 | Apache-2.0 OR MIT |
@@ -585,6 +586,7 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | windows-implement (Rust) | 0.60.2 | MIT OR Apache-2.0 |
 | windows-interface (Rust) | 0.59.3 | MIT OR Apache-2.0 |
 | windows-link (Rust) | 0.2.1 | MIT OR Apache-2.0 |
+| windows-link (Rust) | 0.101.0 | MIT OR Apache-2.0 |
 | windows-native-keyring-store (Rust) | 1.1.0 | MIT OR Apache-2.0 |
 | windows-numerics (Rust) | 0.3.1 | MIT OR Apache-2.0 |
 | windows-result (Rust) | 0.4.1 | MIT OR Apache-2.0 |
@@ -609,8 +611,8 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | x11rb-protocol (Rust) | 0.13.2 | MIT OR Apache-2.0 |
 | yoke (Rust) | 0.8.3 | Unicode-3.0 |
 | yoke-derive (Rust) | 0.8.4 | Unicode-3.0 |
-| zbus (Rust) | 5.19.0 | MIT |
-| zbus_macros (Rust) | 5.19.0 | MIT |
+| zbus (Rust) | 5.19.2 | MIT |
+| zbus_macros (Rust) | 5.19.2 | MIT |
 | zbus_names (Rust) | 4.3.5 | MIT |
 | zbus-secret-service-keyring-store (Rust) | 1.0.1 | MIT OR Apache-2.0 |
 | zcheapstr (Rust) | 1.1.0 | MIT |
@@ -626,9 +628,9 @@ The system web view (WebKit on macOS and Linux, WebView2 on Windows) is part of 
 | zmij (Rust) | 1.0.23 | MIT |
 | zune-core (Rust) | 0.5.3 | MIT OR Apache-2.0 OR Zlib |
 | zune-jpeg (Rust) | 0.5.15 | MIT OR Apache-2.0 OR Zlib |
-| zvariant (Rust) | 5.15.1 | MIT |
+| zvariant (Rust) | 5.15.2 | MIT |
 | zvariant_derive (Rust) | 5.15.1 | MIT |
-| zvariant_utils (Rust) | 4.2.0 | MIT |
+| zvariant_utils (Rust) | 4.2.1 | MIT |
 
 ## Color palettes
 
@@ -1170,7 +1172,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-## adler2 (Rust) 2.0.1, anyhow (Rust) 1.0.104, async-channel (Rust) 2.5.0, async-executor (Rust) 1.14.0, async-io (Rust) 2.6.0, async-lock (Rust) 3.4.2, async-process (Rust) 2.5.0, async-signal (Rust) 0.2.14, async-task (Rust) 4.7.1, async-trait (Rust) 0.1.92, atomic-waker (Rust) 1.1.2, blocking (Rust) 1.7.0, camino (Rust) 1.2.6, cargo_metadata (Rust) 0.19.2, cargo-platform (Rust) 0.1.9, concurrent-queue (Rust) 2.5.0, curve25519-dalek-derive (Rust) 0.1.1, displaydoc (Rust) 0.2.7, dtoa (Rust) 1.0.11, dyn-clone (Rust) 1.0.20, endi (Rust) 1.1.1, erased-serde (Rust) 0.4.10, event-listener (Rust) 5.4.2, event-listener-strategy (Rust) 0.5.4, fastrand (Rust) 2.5.0, futures-lite (Rust) 2.6.1, group (Rust) 0.14.0, hermit-abi (Rust) 0.5.3, itoa (Rust) 1.0.18, lazy_static (Rust) 1.5.1, linux-raw-sys (Rust) 0.12.1, num_enum (Rust) 0.7.6, num_enum_derive (Rust) 0.7.6, once_cell (Rust) 1.21.4, ordered-stream (Rust) 0.2.0, parking (Rust) 2.2.1, pin-project-lite (Rust) 0.2.17, piper (Rust) 0.2.5, polling (Rust) 3.11.0, portable-atomic (Rust) 1.15.0, portable-atomic-util (Rust) 0.2.8, proc-macro-crate (Rust) 1.3.1, proc-macro-crate (Rust) 2.0.2, proc-macro-crate (Rust) 3.5.0, proc-macro2 (Rust) 1.0.107, quote (Rust) 1.0.47, ref-cast (Rust) 1.0.27, ref-cast-impl (Rust) 1.0.27, rsa (Rust) 0.10.0-rc.18, rustc-hash (Rust) 2.1.3, rustix (Rust) 1.1.5, rustversion (Rust) 1.0.23, semver (Rust) 1.0.28, serde (Rust) 1.0.229, serde_bytes (Rust) 0.11.19, serde_core (Rust) 1.0.229, serde_derive (Rust) 1.0.229, serde_derive_internals (Rust) 0.29.1, serde_json (Rust) 1.0.154, serde_repr (Rust) 0.1.21, serde-untagged (Rust) 0.1.9, servo_arc (Rust) 0.4.3, syn (Rust) 1.0.109, syn (Rust) 2.0.119, syn (Rust) 3.0.9, thiserror (Rust) 1.0.69, thiserror (Rust) 2.0.21, thiserror-impl (Rust) 1.0.69, thiserror-impl (Rust) 2.0.21, typeid (Rust) 1.0.3, unicode-ident (Rust) 1.0.27, wasi (Rust) 0.11.1+wasi-snapshot-preview1, wasip2 (Rust) 1.0.4+wasi-0.2.12, wasm-streams (Rust) 0.5.0, wit-bindgen (Rust) 0.57.1, x11 (Rust) 2.21.0, x11-dl (Rust) 2.21.0, zmij (Rust) 1.0.23, zvariant_utils (Rust) 4.2.0
+## adler2 (Rust) 2.0.1, anyhow (Rust) 1.0.104, async-channel (Rust) 2.5.0, async-executor (Rust) 1.14.0, async-io (Rust) 2.6.0, async-lock (Rust) 3.4.2, async-process (Rust) 2.5.0, async-signal (Rust) 0.2.14, async-task (Rust) 4.7.1, async-trait (Rust) 0.1.92, atomic-waker (Rust) 1.1.2, blocking (Rust) 1.7.0, camino (Rust) 1.2.6, cargo_metadata (Rust) 0.19.2, cargo-platform (Rust) 0.1.9, concurrent-queue (Rust) 2.5.0, curve25519-dalek-derive (Rust) 0.1.1, displaydoc (Rust) 0.2.7, dtoa (Rust) 1.0.11, dyn-clone (Rust) 1.0.20, endi (Rust) 1.1.1, erased-serde (Rust) 0.4.10, event-listener (Rust) 5.4.2, event-listener-strategy (Rust) 0.5.4, fastrand (Rust) 2.5.0, futures-lite (Rust) 2.6.1, group (Rust) 0.14.0, hermit-abi (Rust) 0.5.3, itoa (Rust) 1.0.18, lazy_static (Rust) 1.5.1, linux-raw-sys (Rust) 0.12.1, num_enum (Rust) 0.7.6, num_enum_derive (Rust) 0.7.6, once_cell (Rust) 1.21.4, ordered-stream (Rust) 0.2.0, parking (Rust) 2.2.1, pin-project-lite (Rust) 0.2.17, piper (Rust) 0.2.5, polling (Rust) 3.11.0, portable-atomic (Rust) 1.15.0, portable-atomic-util (Rust) 0.2.8, proc-macro-crate (Rust) 1.3.1, proc-macro-crate (Rust) 2.0.2, proc-macro-crate (Rust) 3.5.0, proc-macro2 (Rust) 1.0.107, quote (Rust) 1.0.47, ref-cast (Rust) 1.0.27, ref-cast-impl (Rust) 1.0.27, rsa (Rust) 0.10.0, rustc-hash (Rust) 2.1.3, rustix (Rust) 1.1.5, rustversion (Rust) 1.0.23, semver (Rust) 1.0.28, serde (Rust) 1.0.229, serde_bytes (Rust) 0.11.19, serde_core (Rust) 1.0.229, serde_derive (Rust) 1.0.229, serde_derive_internals (Rust) 0.29.1, serde_json (Rust) 1.0.158, serde_repr (Rust) 0.1.21, serde-untagged (Rust) 0.1.9, servo_arc (Rust) 0.4.3, syn (Rust) 1.0.109, syn (Rust) 2.0.119, syn (Rust) 3.0.9, thiserror (Rust) 1.0.69, thiserror (Rust) 2.0.21, thiserror-impl (Rust) 1.0.69, thiserror-impl (Rust) 2.0.21, typeid (Rust) 1.0.3, unicode-ident (Rust) 1.0.27, wasi (Rust) 0.11.1+wasi-snapshot-preview1, wasip2 (Rust) 1.0.4+wasi-0.2.12, wasm-streams (Rust) 0.5.0, wit-bindgen (Rust) 0.57.1, x11 (Rust) 2.21.0, x11-dl (Rust) 2.21.0, zmij (Rust) 1.0.23, zvariant_utils (Rust) 4.2.1
 
 License: 0BSD OR MIT OR Apache-2.0; MIT OR Apache-2.0; Apache-2.0 OR MIT; MIT; MIT/Apache-2.0; Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT; BSD-3-Clause OR MIT OR Apache-2.0; (MIT OR Apache-2.0) AND Unicode-3.0
 
@@ -1202,7 +1204,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## aead (Rust) 0.6.1, aes (Rust) 0.9.3, aes-gcm (Rust) 0.11.1, argon2 (Rust) 0.6.0, base16ct (Rust) 1.0.0, base64ct (Rust) 1.8.3, blake2 (Rust) 0.11.0, block-buffer (Rust) 0.10.4, block-buffer (Rust) 0.12.1, block-padding (Rust) 0.4.2, blowfish (Rust) 0.10.0, cbc (Rust) 0.2.1, chacha20 (Rust) 0.10.2, cipher (Rust) 0.5.2, const-oid (Rust) 0.10.2, cpubits (Rust) 0.1.1, cpufeatures (Rust) 0.2.17, cpufeatures (Rust) 0.3.1, crypto-bigint (Rust) 0.7.5, crypto-common (Rust) 0.1.7, crypto-common (Rust) 0.2.2, ctr (Rust) 0.10.1, der (Rust) 0.8.2, digest (Rust) 0.10.7, digest (Rust) 0.11.3, elliptic-curve (Rust) 0.14.1, ghash (Rust) 0.6.0, hex-literal (Rust) 1.1.0, hkdf (Rust) 0.13.0, hmac (Rust) 0.13.0, hybrid-array (Rust) 0.4.15, inout (Rust) 0.2.5, keccak (Rust) 0.2.2, md-5 (Rust) 0.11.0, ml-kem (Rust) 0.3.3, module-lattice (Rust) 0.2.3, p256 (Rust) 0.14.0, p384 (Rust) 0.14.0, p521 (Rust) 0.14.0, password-hash (Rust) 0.6.1, pbkdf2 (Rust) 0.13.0, pem-rfc7468 (Rust) 1.0.0, phc (Rust) 0.6.1, pkcs1 (Rust) 0.8.0-rc.4, pkcs5 (Rust) 0.8.1, pkcs8 (Rust) 0.11.0, poly1305 (Rust) 0.9.1, polyval (Rust) 0.7.3, primefield (Rust) 0.14.0, primeorder (Rust) 0.14.0, salsa20 (Rust) 0.11.0, scrypt (Rust) 0.12.0, sec1 (Rust) 0.8.1, sha1 (Rust) 0.11.0, sha2 (Rust) 0.10.9, sha2 (Rust) 0.11.1, sha3 (Rust) 0.12.0, shake (Rust) 0.1.0, signature (Rust) 3.0.0, spki (Rust) 0.8.1, sponge-cursor (Rust) 0.1.0, ssh-cipher (Rust) 0.3.0, ssh-encoding (Rust) 0.3.0, ssh-key (Rust) 0.7.0-rc.11, universal-hash (Rust) 0.6.1, wnaf (Rust) 0.14.1
+## aead (Rust) 0.6.1, aes (Rust) 0.9.3, aes-gcm (Rust) 0.11.1, argon2 (Rust) 0.6.0, base16ct (Rust) 1.0.0, base64ct (Rust) 1.8.3, blake2 (Rust) 0.11.0, block-buffer (Rust) 0.10.4, block-buffer (Rust) 0.12.1, block-padding (Rust) 0.4.2, blowfish (Rust) 0.10.0, cbc (Rust) 0.2.1, chacha20 (Rust) 0.10.2, cipher (Rust) 0.5.2, const-oid (Rust) 0.10.2, cpubits (Rust) 0.1.1, cpufeatures (Rust) 0.2.17, cpufeatures (Rust) 0.3.1, crypto-bigint (Rust) 0.7.12, crypto-common (Rust) 0.1.7, crypto-common (Rust) 0.2.2, ctr (Rust) 0.10.1, der (Rust) 0.8.2, digest (Rust) 0.10.7, digest (Rust) 0.11.3, elliptic-curve (Rust) 0.14.3, ghash (Rust) 0.6.0, hex-literal (Rust) 1.1.0, hkdf (Rust) 0.13.0, hmac (Rust) 0.13.0, hybrid-array (Rust) 0.4.15, inout (Rust) 0.2.5, keccak (Rust) 0.2.2, md-5 (Rust) 0.11.0, ml-kem (Rust) 0.3.3, module-lattice (Rust) 0.2.3, p256 (Rust) 0.14.0, p384 (Rust) 0.14.0, p521 (Rust) 0.14.1, password-hash (Rust) 0.6.1, pbkdf2 (Rust) 0.13.0, pem-rfc7468 (Rust) 1.0.0, phc (Rust) 0.6.1, pkcs1 (Rust) 0.8.0, pkcs5 (Rust) 0.8.1, pkcs8 (Rust) 0.11.0, poly1305 (Rust) 0.9.1, polyval (Rust) 0.7.3, primefield (Rust) 0.14.0, primeorder (Rust) 0.14.0, salsa20 (Rust) 0.11.0, scrypt (Rust) 0.12.0, sec1 (Rust) 0.8.1, sha1 (Rust) 0.11.0, sha2 (Rust) 0.10.9, sha2 (Rust) 0.11.1, sha3 (Rust) 0.12.0, shake (Rust) 0.1.0, signature (Rust) 3.0.0, spki (Rust) 0.8.1, sponge-cursor (Rust) 0.1.0, ssh-cipher (Rust) 0.4.0, ssh-derive (Rust) 0.4.3, ssh-encoding (Rust) 0.4.4, ssh-key (Rust) 0.7.1, universal-hash (Rust) 0.6.1, wnaf (Rust) 0.14.1
 
 License: MIT OR Apache-2.0; Apache-2.0 OR MIT
 
@@ -1855,7 +1857,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## anyhow (Rust) 1.0.104, async-trait (Rust) 0.1.92, dtoa (Rust) 1.0.11, dyn-clone (Rust) 1.0.20, erased-serde (Rust) 0.4.10, itoa (Rust) 1.0.18, libc (Rust) 0.2.191, mach2 (Rust) 0.4.3, num_enum (Rust) 0.7.6, num_enum_derive (Rust) 0.7.6, proc-macro2 (Rust) 1.0.107, quote (Rust) 1.0.47, ref-cast (Rust) 1.0.27, ref-cast-impl (Rust) 1.0.27, rustc-hash (Rust) 2.1.3, rustversion (Rust) 1.0.23, semver (Rust) 1.0.28, serde (Rust) 1.0.229, serde_bytes (Rust) 0.11.19, serde_core (Rust) 1.0.229, serde_derive (Rust) 1.0.229, serde_derive_internals (Rust) 0.29.1, serde_json (Rust) 1.0.154, serde_repr (Rust) 0.1.21, serde-untagged (Rust) 0.1.9, syn (Rust) 2.0.119, syn (Rust) 3.0.9, thiserror (Rust) 1.0.69, thiserror (Rust) 2.0.21, thiserror-impl (Rust) 1.0.69, thiserror-impl (Rust) 2.0.21, typeid (Rust) 1.0.3, unicode-ident (Rust) 1.0.27, wasm-streams (Rust) 0.5.0, whoami (Rust) 1.6.1
+## anyhow (Rust) 1.0.104, async-trait (Rust) 0.1.92, dtoa (Rust) 1.0.11, dyn-clone (Rust) 1.0.20, erased-serde (Rust) 0.4.10, itoa (Rust) 1.0.18, libc (Rust) 0.2.191, mach2 (Rust) 0.4.3, num_enum (Rust) 0.7.6, num_enum_derive (Rust) 0.7.6, proc-macro2 (Rust) 1.0.107, quote (Rust) 1.0.47, ref-cast (Rust) 1.0.27, ref-cast-impl (Rust) 1.0.27, rustc-hash (Rust) 2.1.3, rustversion (Rust) 1.0.23, semver (Rust) 1.0.28, serde (Rust) 1.0.229, serde_bytes (Rust) 0.11.19, serde_core (Rust) 1.0.229, serde_derive (Rust) 1.0.229, serde_derive_internals (Rust) 0.29.1, serde_json (Rust) 1.0.158, serde_repr (Rust) 0.1.21, serde-untagged (Rust) 0.1.9, syn (Rust) 2.0.119, syn (Rust) 3.0.9, thiserror (Rust) 1.0.69, thiserror (Rust) 2.0.21, thiserror-impl (Rust) 1.0.69, thiserror-impl (Rust) 2.0.21, typeid (Rust) 1.0.3, unicode-ident (Rust) 1.0.27, wasm-streams (Rust) 0.5.0, whoami (Rust) 1.6.1
 
 License: MIT OR Apache-2.0; BSD-2-Clause OR MIT OR Apache-2.0; BSD-3-Clause OR MIT OR Apache-2.0; Apache-2.0 OR MIT; (MIT OR Apache-2.0) AND Unicode-3.0; Apache-2.0 OR BSL-1.0 OR MIT
 
@@ -2499,7 +2501,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## argon2 (Rust) 0.6.0, crypto-bigint (Rust) 0.7.5, phc (Rust) 0.6.1, pkcs5 (Rust) 0.8.1, scrypt (Rust) 0.12.0, sec1 (Rust) 0.8.1, spki (Rust) 0.8.1, ssh-encoding (Rust) 0.3.0, ssh-key (Rust) 0.7.0-rc.11
+## argon2 (Rust) 0.6.0, crypto-bigint (Rust) 0.7.12, phc (Rust) 0.6.1, pkcs1 (Rust) 0.8.0, pkcs5 (Rust) 0.8.1, scrypt (Rust) 0.12.0, sec1 (Rust) 0.8.1, spki (Rust) 0.8.1, ssh-encoding (Rust) 0.4.4, ssh-key (Rust) 0.7.1
 
 License: MIT OR Apache-2.0; Apache-2.0 OR MIT
 
@@ -2762,7 +2764,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## async-channel (Rust) 2.5.0, async-executor (Rust) 1.14.0, async-io (Rust) 2.6.0, async-lock (Rust) 3.4.2, async-process (Rust) 2.5.0, async-signal (Rust) 0.2.14, async-task (Rust) 4.7.1, atomic-waker (Rust) 1.1.2, base64 (Rust) 0.21.7, base64 (Rust) 0.22.1, base64 (Rust) 0.23.1, bcrypt-pbkdf (Rust) 0.11.0, bitflags (Rust) 1.3.2, bitflags (Rust) 2.13.2, blocking (Rust) 1.7.0, bs58 (Rust) 0.5.1, bumpalo (Rust) 3.20.3, camino (Rust) 1.2.6, cfg-if (Rust) 1.0.5, concurrent-queue (Rust) 2.5.0, core_detect (Rust) 1.0.0, core-foundation (Rust) 0.10.1, core-foundation-sys (Rust) 0.8.7, core-graphics (Rust) 0.25.0, core-graphics-types (Rust) 0.2.0, crossbeam-channel (Rust) 0.5.17, crossbeam-utils (Rust) 0.8.23, curve25519-dalek-derive (Rust) 0.1.1, displaydoc (Rust) 0.2.7, equivalent (Rust) 1.0.3, errno (Rust) 0.3.14, event-listener (Rust) 5.4.2, event-listener-strategy (Rust) 0.5.4, fastrand (Rust) 2.5.0, ff (Rust) 0.14.0, flate2 (Rust) 1.1.10, fnv (Rust) 1.0.7, form_urlencoded (Rust) 1.2.2, futures-lite (Rust) 2.6.1, gethostname (Rust) 1.1.0, glob (Rust) 0.3.4, group (Rust) 0.14.0, hashbrown (Rust) 0.12.3, hashbrown (Rust) 0.14.5, hashbrown (Rust) 0.17.1, heck (Rust) 0.4.1, heck (Rust) 0.5.0, hermit-abi (Rust) 0.5.3, html5ever (Rust) 0.39.0, httparse (Rust) 1.10.1, idna (Rust) 1.1.0, idna_adapter (Rust) 1.2.2, indexmap (Rust) 1.9.3, indexmap (Rust) 2.14.2, jni (Rust) 0.21.1, js-sys (Rust) 0.3.106, keyboard-types (Rust) 0.8.3, lazy_static (Rust) 1.5.1, libappindicator (Rust) 0.9.0, linux-raw-sys (Rust) 0.12.1, lock_api (Rust) 0.4.14, log (Rust) 0.4.34, markup5ever (Rust) 0.39.0, mime (Rust) 0.3.17, muda (Rust) 0.20.0, num (Rust) 0.4.3, num-bigint (Rust) 0.4.8, num-bigint (Rust) 0.5.1, num-complex (Rust) 0.4.6, num-integer (Rust) 0.1.47, num-iter (Rust) 0.1.46, num-rational (Rust) 0.4.2, num-traits (Rust) 0.2.19, once_cell (Rust) 1.21.4, ordered-stream (Rust) 0.2.0, parking (Rust) 2.2.1, parking_lot (Rust) 0.12.5, parking_lot_core (Rust) 0.9.12, percent-encoding (Rust) 2.3.2, piper (Rust) 0.2.5, plain (Rust) 0.2.3, png (Rust) 0.17.16, png (Rust) 0.18.1, polling (Rust) 3.11.0, pollster (Rust) 0.4.0, regex (Rust) 1.13.1, regex-automata (Rust) 0.4.18, regex-syntax (Rust) 0.8.11, relative-path (Rust) 2.0.2, rsa (Rust) 0.10.0-rc.18, rustix (Rust) 1.1.5, scoped-tls (Rust) 1.0.1, scopeguard (Rust) 1.2.0, secret-service (Rust) 5.2.0, security-framework (Rust) 3.7.0, security-framework-sys (Rust) 2.17.0, serde_with (Rust) 3.24.0, serde_with_macros (Rust) 3.24.0, servo_arc (Rust) 0.4.3, signal-hook-registry (Rust) 1.4.8, smallvec (Rust) 1.16.3, socket2 (Rust) 0.6.5, stable_deref_trait (Rust) 1.2.1, string_cache (Rust) 0.9.0, syn (Rust) 1.0.109, tao-macros (Rust) 0.1.4, tempfile (Rust) 3.27.0, tendril (Rust) 0.5.1, toml_datetime (Rust) 0.6.3, tray-icon (Rust) 0.25.1, tungstenite (Rust) 0.30.0, unicode-segmentation (Rust) 1.13.3, url (Rust) 2.5.8, uuid (Rust) 1.28.0, wasi (Rust) 0.11.1+wasi-snapshot-preview1, wasip2 (Rust) 1.0.4+wasi-0.2.12, wasm-bindgen (Rust) 0.2.129, wasm-bindgen-futures (Rust) 0.4.79, wasm-bindgen-macro (Rust) 0.2.129, wasm-bindgen-macro-support (Rust) 0.2.129, wasm-bindgen-shared (Rust) 0.2.129, web_atoms (Rust) 0.2.6, web-sys (Rust) 0.3.106, weezl (Rust) 0.1.12, window-vibrancy (Rust) 0.8.1, wit-bindgen (Rust) 0.57.1, wry (Rust) 0.57.0
+## async-channel (Rust) 2.5.0, async-executor (Rust) 1.14.0, async-io (Rust) 2.6.0, async-lock (Rust) 3.4.2, async-process (Rust) 2.5.0, async-signal (Rust) 0.2.14, async-task (Rust) 4.7.1, atomic-waker (Rust) 1.1.2, base64 (Rust) 0.21.7, base64 (Rust) 0.22.1, base64 (Rust) 0.23.1, bcrypt-pbkdf (Rust) 0.11.0, bitflags (Rust) 1.3.2, bitflags (Rust) 2.13.2, blocking (Rust) 1.7.0, bs58 (Rust) 0.5.1, bumpalo (Rust) 3.20.3, camino (Rust) 1.2.6, cfg-if (Rust) 1.0.5, concurrent-queue (Rust) 2.5.0, core_detect (Rust) 1.0.0, core-foundation (Rust) 0.10.1, core-foundation-sys (Rust) 0.8.7, core-graphics (Rust) 0.25.0, core-graphics-types (Rust) 0.2.0, crossbeam-channel (Rust) 0.5.17, crossbeam-utils (Rust) 0.8.23, curve25519-dalek-derive (Rust) 0.1.1, displaydoc (Rust) 0.2.7, equivalent (Rust) 1.0.3, errno (Rust) 0.3.14, event-listener (Rust) 5.4.2, event-listener-strategy (Rust) 0.5.4, fastrand (Rust) 2.5.0, ff (Rust) 0.14.0, flate2 (Rust) 1.1.10, fnv (Rust) 1.0.7, form_urlencoded (Rust) 1.2.3, futures-lite (Rust) 2.6.1, gethostname (Rust) 1.1.0, glob (Rust) 0.3.4, group (Rust) 0.14.0, hashbrown (Rust) 0.12.3, hashbrown (Rust) 0.14.5, hashbrown (Rust) 0.17.1, heck (Rust) 0.4.1, heck (Rust) 0.5.0, hermit-abi (Rust) 0.5.3, html5ever (Rust) 0.39.0, httparse (Rust) 1.10.1, idna (Rust) 1.1.0, idna_adapter (Rust) 1.2.2, indexmap (Rust) 1.9.3, indexmap (Rust) 2.14.2, jni (Rust) 0.21.1, js-sys (Rust) 0.3.106, keyboard-types (Rust) 0.8.3, lazy_static (Rust) 1.5.1, libappindicator (Rust) 0.9.0, linux-raw-sys (Rust) 0.12.1, lock_api (Rust) 0.4.14, log (Rust) 0.4.34, markup5ever (Rust) 0.39.0, mime (Rust) 0.3.17, muda (Rust) 0.20.0, num (Rust) 0.4.3, num-bigint (Rust) 0.4.8, num-bigint (Rust) 0.5.1, num-complex (Rust) 0.4.6, num-integer (Rust) 0.1.47, num-iter (Rust) 0.1.46, num-rational (Rust) 0.4.2, num-traits (Rust) 0.2.19, once_cell (Rust) 1.21.4, ordered-stream (Rust) 0.2.0, parking (Rust) 2.2.1, parking_lot (Rust) 0.12.5, parking_lot_core (Rust) 0.9.12, percent-encoding (Rust) 2.3.2, piper (Rust) 0.2.5, plain (Rust) 0.2.3, png (Rust) 0.17.16, png (Rust) 0.18.1, polling (Rust) 3.11.0, pollster (Rust) 0.4.0, regex (Rust) 1.13.1, regex-automata (Rust) 0.4.18, regex-syntax (Rust) 0.8.11, relative-path (Rust) 2.0.2, rsa (Rust) 0.10.0, rustix (Rust) 1.1.5, scoped-tls (Rust) 1.0.1, scopeguard (Rust) 1.2.0, secret-service (Rust) 5.2.0, security-framework (Rust) 3.7.0, security-framework-sys (Rust) 2.17.0, serde_with (Rust) 3.24.0, serde_with_macros (Rust) 3.24.0, servo_arc (Rust) 0.4.3, signal-hook-registry (Rust) 1.4.8, smallvec (Rust) 1.16.3, socket2 (Rust) 0.6.5, stable_deref_trait (Rust) 1.2.1, string_cache (Rust) 0.9.0, syn (Rust) 1.0.109, tao-macros (Rust) 0.1.4, tempfile (Rust) 3.27.0, tendril (Rust) 0.5.1, toml_datetime (Rust) 0.6.3, tray-icon (Rust) 0.25.1, tungstenite (Rust) 0.30.0, unicode-segmentation (Rust) 1.13.3, url (Rust) 2.5.9, uuid (Rust) 1.28.0, wasi (Rust) 0.11.1+wasi-snapshot-preview1, wasip2 (Rust) 1.0.4+wasi-0.2.12, wasm-bindgen (Rust) 0.2.129, wasm-bindgen-futures (Rust) 0.4.79, wasm-bindgen-macro (Rust) 0.2.129, wasm-bindgen-macro-support (Rust) 0.2.129, wasm-bindgen-shared (Rust) 0.2.129, web_atoms (Rust) 0.2.6, web-sys (Rust) 0.3.106, weezl (Rust) 0.1.12, window-vibrancy (Rust) 0.8.1, wit-bindgen (Rust) 0.57.1, wry (Rust) 0.57.0
 
 License: Apache-2.0 OR MIT; MIT OR Apache-2.0; MIT/Apache-2.0; Apache-2.0 / MIT; Apache-2.0; Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT; Apache-2.0/MIT
 
@@ -3809,7 +3811,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## block2 (Rust) 0.6.2, dlopen2 (Rust) 0.8.2, dlopen2_derive (Rust) 0.4.3, objc2 (Rust) 0.6.5, objc2-encode (Rust) 4.1.0, objc2-foundation (Rust) 0.3.2, rquickjs-core (Rust) 0.14.0, rquickjs-sys (Rust) 0.14.0, webview2-com (Rust) 0.39.1, webview2-com-macros (Rust) 0.8.1, webview2-com-sys (Rust) 0.39.1
+## block2 (Rust) 0.6.2, dlopen2 (Rust) 0.8.2, dlopen2_derive (Rust) 0.4.3, objc2 (Rust) 0.6.5, objc2-encode (Rust) 4.1.0, objc2-foundation (Rust) 0.3.2, rquickjs-core (Rust) 0.15.0, rquickjs-sys (Rust) 0.15.0, webview2-com (Rust) 0.39.1, webview2-com-macros (Rust) 0.8.1, webview2-com-sys (Rust) 0.39.1
 
 License: MIT
 
@@ -4481,7 +4483,7 @@ Source: https://github.com/DoumanAsh/clipboard-win
 
 _No license file is included in these packages; see the license identifier above._
 
-## cmov (Rust) 0.5.4, crypto-primes (Rust) 0.7.2, ctutils (Rust) 0.4.3, embed_plist (Rust) 1.2.2, encoding_rs (Rust) 0.8.42, multiversion_no_op (Rust) 1.0.0, serdect (Rust) 0.4.3, serialize-to-javascript (Rust) 0.1.2, serialize-to-javascript-impl (Rust) 0.1.2, siphasher (Rust) 1.0.4, tinyvec (Rust) 1.13.3, utf8_iter (Rust) 1.0.4, x11rb (Rust) 0.13.2, x11rb-protocol (Rust) 0.13.2, zeroize (Rust) 1.9.1, zune-core (Rust) 0.5.3, zune-jpeg (Rust) 0.5.15
+## cmov (Rust) 0.5.4, crypto-primes (Rust) 0.7.2, ctutils (Rust) 0.4.9, embed_plist (Rust) 1.2.2, encoding_rs (Rust) 0.8.42, multiversion_no_op (Rust) 1.0.0, serdect (Rust) 0.4.3, serialize-to-javascript (Rust) 0.1.2, serialize-to-javascript-impl (Rust) 0.1.2, siphasher (Rust) 1.0.4, tinyvec (Rust) 1.13.3, utf8_iter (Rust) 1.0.4, x11rb (Rust) 0.13.2, x11rb-protocol (Rust) 0.13.2, zeroize (Rust) 1.9.1, zune-core (Rust) 0.5.3, zune-jpeg (Rust) 0.5.15
 
 License: Apache-2.0 OR MIT; MIT OR Apache-2.0; (Apache-2.0 OR MIT) AND BSD-3-Clause; Zlib OR Apache-2.0 OR MIT; MIT OR Apache-2.0 OR Zlib
 
@@ -4789,7 +4791,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## cookie (Rust) 0.18.2
+## cookie (Rust) 0.18.4
 
 License: MIT OR Apache-2.0
 
@@ -5000,7 +5002,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-## cookie (Rust) 0.18.2
+## cookie (Rust) 0.18.4
 
 License: MIT OR Apache-2.0
 
@@ -5103,7 +5105,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## cpubits (Rust) 0.1.1, ssh-cipher (Rust) 0.3.0
+## cpubits (Rust) 0.1.1, ssh-cipher (Rust) 0.4.0
 
 License: MIT OR Apache-2.0; Apache-2.0 OR MIT
 
@@ -6559,7 +6561,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## ctutils (Rust) 0.4.3
+## ctutils (Rust) 0.4.9
 
 License: Apache-2.0 OR MIT
 
@@ -6593,7 +6595,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## curve25519-dalek (Rust) 5.0.0
+## curve25519-dalek (Rust) 5.1.1
 
 License: BSD-3-Clause
 
@@ -6602,6 +6604,9 @@ Source: https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25
 ```text
 Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
 Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
+Copyright (c) 2022-2026 Tony Arcieri. All rights reserved.
+Copyright (c) 2022-2026 Michael Rosenberg. All rights reserved.
+Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -8473,7 +8478,7 @@ express Statement of Purpose.
     this CC0 or use of the Work.
 ```
 
-## ecdsa (Rust) 0.17.0, ed25519 (Rust) 3.0.0, rfc6979 (Rust) 0.6.0
+## ecdsa (Rust) 0.17.1, ed25519 (Rust) 3.0.0, rfc6979 (Rust) 0.6.0
 
 License: Apache-2.0 OR MIT
 
@@ -8683,7 +8688,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-## ecdsa (Rust) 0.17.0, ed25519 (Rust) 3.0.0, rfc6979 (Rust) 0.6.0, signature (Rust) 3.0.0
+## ecdsa (Rust) 0.17.1, ed25519 (Rust) 3.0.0, rfc6979 (Rust) 0.6.0, signature (Rust) 3.0.0
 
 License: Apache-2.0 OR MIT
 
@@ -8754,7 +8759,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## elliptic-curve (Rust) 0.14.1, p256 (Rust) 0.14.0, p521 (Rust) 0.14.0, password-hash (Rust) 0.6.1
+## elliptic-curve (Rust) 0.14.3, p256 (Rust) 0.14.0, p521 (Rust) 0.14.1, password-hash (Rust) 0.6.1
 
 License: Apache-2.0 OR MIT; MIT OR Apache-2.0
 
@@ -9589,7 +9594,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## form_urlencoded (Rust) 1.2.2
+## form_urlencoded (Rust) 1.2.3
 
 License: MIT OR Apache-2.0
 
@@ -9869,7 +9874,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## generic-array (Rust) 0.14.7, generic-array (Rust) 1.4.5
+## generic-array (Rust) 0.14.7
 
 License: MIT
 
@@ -11134,7 +11139,7 @@ Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
 ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 ```
 
-## idna (Rust) 1.1.0, percent-encoding (Rust) 2.3.2, url (Rust) 2.5.8
+## idna (Rust) 1.1.0, percent-encoding (Rust) 2.3.2, url (Rust) 2.5.9
 
 License: MIT OR Apache-2.0
 
@@ -12982,7 +12987,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-## mio (Rust) 1.2.4
+## mio (Rust) 1.2.6
 
 License: MIT
 
@@ -13008,6 +13013,250 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+```
+
+## ml-dsa (Rust) 0.1.1
+
+License: Apache-2.0 OR MIT
+
+Source: https://github.com/RustCrypto/signatures
+
+```text
+Apache License
+                        Version 2.0, January 2004
+                     http://www.apache.org/licenses/
+
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+1. Definitions.
+
+   "License" shall mean the terms and conditions for use, reproduction,
+   and distribution as defined by Sections 1 through 9 of this document.
+
+   "Licensor" shall mean the copyright owner or entity authorized by
+   the copyright owner that is granting the License.
+
+   "Legal Entity" shall mean the union of the acting entity and all
+   other entities that control, are controlled by, or are under common
+   control with that entity. For the purposes of this definition,
+   "control" means (i) the power, direct or indirect, to cause the
+   direction or management of such entity, whether by contract or
+   otherwise, or (ii) ownership of fifty percent (50%) or more of the
+   outstanding shares, or (iii) beneficial ownership of such entity.
+
+   "You" (or "Your") shall mean an individual or Legal Entity
+   exercising permissions granted by this License.
+
+   "Source" form shall mean the preferred form for making modifications,
+   including but not limited to software source code, documentation
+   source, and configuration files.
+
+   "Object" form shall mean any form resulting from mechanical
+   transformation or translation of a Source form, including but
+   not limited to compiled object code, generated documentation,
+   and conversions to other media types.
+
+   "Work" shall mean the work of authorship, whether in Source or
+   Object form, made available under the License, as indicated by a
+   copyright notice that is included in or attached to the work
+   (an example is provided in the Appendix below).
+
+   "Derivative Works" shall mean any work, whether in Source or Object
+   form, that is based on (or derived from) the Work and for which the
+   editorial revisions, annotations, elaborations, or other modifications
+   represent, as a whole, an original work of authorship. For the purposes
+   of this License, Derivative Works shall not include works that remain
+   separable from, or merely link (or bind by name) to the interfaces of,
+   the Work and Derivative Works thereof.
+
+   "Contribution" shall mean any work of authorship, including
+   the original version of the Work and any modifications or additions
+   to that Work or Derivative Works thereof, that is intentionally
+   submitted to Licensor for inclusion in the Work by the copyright owner
+   or by an individual or Legal Entity authorized to submit on behalf of
+   the copyright owner. For the purposes of this definition, "submitted"
+   means any form of electronic, verbal, or written communication sent
+   to the Licensor or its representatives, including but not limited to
+   communication on electronic mailing lists, source code control systems,
+   and issue tracking systems that are managed by, or on behalf of, the
+   Licensor for the purpose of discussing and improving the Work, but
+   excluding communication that is conspicuously marked or otherwise
+   designated in writing by the copyright owner as "Not a Contribution."
+
+   "Contributor" shall mean Licensor and any individual or Legal Entity
+   on behalf of whom a Contribution has been received by Licensor and
+   subsequently incorporated within the Work.
+
+2. Grant of Copyright License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   copyright license to reproduce, prepare Derivative Works of,
+   publicly display, publicly perform, sublicense, and distribute the
+   Work and such Derivative Works in Source or Object form.
+
+3. Grant of Patent License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   (except as stated in this section) patent license to make, have made,
+   use, offer to sell, sell, import, and otherwise transfer the Work,
+   where such license applies only to those patent claims licensable
+   by such Contributor that are necessarily infringed by their
+   Contribution(s) alone or by combination of their Contribution(s)
+   with the Work to which such Contribution(s) was submitted. If You
+   institute patent litigation against any entity (including a
+   cross-claim or counterclaim in a lawsuit) alleging that the Work
+   or a Contribution incorporated within the Work constitutes direct
+   or contributory patent infringement, then any patent licenses
+   granted to You under this License for that Work shall terminate
+   as of the date such litigation is filed.
+
+4. Redistribution. You may reproduce and distribute copies of the
+   Work or Derivative Works thereof in any medium, with or without
+   modifications, and in Source or Object form, provided that You
+   meet the following conditions:
+
+   (a) You must give any other recipients of the Work or
+       Derivative Works a copy of this License; and
+
+   (b) You must cause any modified files to carry prominent notices
+       stating that You changed the files; and
+
+   (c) You must retain, in the Source form of any Derivative Works
+       that You distribute, all copyright, patent, trademark, and
+       attribution notices from the Source form of the Work,
+       excluding those notices that do not pertain to any part of
+       the Derivative Works; and
+
+   (d) If the Work includes a "NOTICE" text file as part of its
+       distribution, then any Derivative Works that You distribute must
+       include a readable copy of the attribution notices contained
+       within such NOTICE file, excluding those notices that do not
+       pertain to any part of the Derivative Works, in at least one
+       of the following places: within a NOTICE text file distributed
+       as part of the Derivative Works; within the Source form or
+       documentation, if provided along with the Derivative Works; or,
+       within a display generated by the Derivative Works, if and
+       wherever such third-party notices normally appear. The contents
+       of the NOTICE file are for informational purposes only and
+       do not modify the License. You may add Your own attribution
+       notices within Derivative Works that You distribute, alongside
+       or as an addendum to the NOTICE text from the Work, provided
+       that such additional attribution notices cannot be construed
+       as modifying the License.
+
+   You may add Your own copyright statement to Your modifications and
+   may provide additional or different license terms and conditions
+   for use, reproduction, or distribution of Your modifications, or
+   for any such Derivative Works as a whole, provided Your use,
+   reproduction, and distribution of the Work otherwise complies with
+   the conditions stated in this License.
+
+5. Submission of Contributions. Unless You explicitly state otherwise,
+   any Contribution intentionally submitted for inclusion in the Work
+   by You to the Licensor shall be under the terms and conditions of
+   this License, without any additional terms or conditions.
+   Notwithstanding the above, nothing herein shall supersede or modify
+   the terms of any separate license agreement you may have executed
+   with Licensor regarding such Contributions.
+
+6. Trademarks. This License does not grant permission to use the trade
+   names, trademarks, service marks, or product names of the Licensor,
+   except as required for reasonable and customary use in describing the
+   origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty. Unless required by applicable law or
+   agreed to in writing, Licensor provides the Work (and each
+   Contributor provides its Contributions) on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+   implied, including, without limitation, any warranties or conditions
+   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+   PARTICULAR PURPOSE. You are solely responsible for determining the
+   appropriateness of using or redistributing the Work and assume any
+   risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability. In no event and under no legal theory,
+   whether in tort (including negligence), contract, or otherwise,
+   unless required by applicable law (such as deliberate and grossly
+   negligent acts) or agreed to in writing, shall any Contributor be
+   liable to You for damages, including any direct, indirect, special,
+   incidental, or consequential damages of any character arising as a
+   result of this License or out of the use or inability to use the
+   Work (including but not limited to damages for loss of goodwill,
+   work stoppage, computer failure or malfunction, or any and all
+   other commercial damages or losses), even if such Contributor
+   has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability. While redistributing
+   the Work or Derivative Works thereof, You may choose to offer,
+   and charge a fee for, acceptance of support, warranty, indemnity,
+   or other liability obligations and/or rights consistent with this
+   License. However, in accepting such obligations, You may act only
+   on Your own behalf and on Your sole responsibility, not on behalf
+   of any other Contributor, and only if You agree to indemnify,
+   defend, and hold each Contributor harmless for any liability
+   incurred by, or claims asserted against, such Contributor by reason
+   of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS
+
+APPENDIX: How to apply the Apache License to your work.
+
+   To apply the Apache License to your work, attach the following
+   boilerplate notice, with the fields enclosed by brackets "[]"
+   replaced with your own identifying information. (Don't include
+   the brackets!)  The text should be enclosed in the appropriate
+   comment syntax for the file format. We also recommend that a
+   file or class name and description of purpose be included on the
+   same "printed page" as the copyright notice for easier
+   identification within third-party archives.
+
+Copyright 2024 Trail of Bits
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+## ml-dsa (Rust) 0.1.1, primefield (Rust) 0.14.0
+
+License: Apache-2.0 OR MIT
+
+Source: https://github.com/RustCrypto/signatures · https://github.com/RustCrypto/elliptic-curves
+
+```text
+Copyright (c) 2024-2026 RustCrypto Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 ```
 
 ## ml-kem (Rust) 0.3.3, module-lattice (Rust) 0.2.3
@@ -14604,7 +14853,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## pageant (Rust) 0.2.4, russh (Rust) 0.64.1, russh-cryptovec (Rust) 0.62.0, russh-util (Rust) 0.52.0
+## pageant (Rust) 0.2.4, russh (Rust) 0.67.1, russh-cryptovec (Rust) 0.66.2, russh-util (Rust) 0.66.0
 
 License: Apache-2.0
 
@@ -14665,7 +14914,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## pem-rfc7468 (Rust) 1.0.0, pkcs1 (Rust) 0.8.0-rc.4
+## pem-rfc7468 (Rust) 1.0.0
 
 License: Apache-2.0 OR MIT
 
@@ -15158,40 +15407,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-```
-
-## primefield (Rust) 0.14.0
-
-License: Apache-2.0 OR MIT
-
-Source: https://github.com/RustCrypto/elliptic-curves
-
-```text
-Copyright (c) 2024-2026 RustCrypto Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
 ```
 
 ## primeorder (Rust) 0.14.0
@@ -16927,7 +17142,7 @@ OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
 CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-## rquickjs (Rust) 0.14.0
+## rquickjs (Rust) 0.15.0
 
 License: MIT
 
@@ -18538,6 +18753,40 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## ssh-derive (Rust) 0.4.3
+
+License: Apache-2.0 OR MIT
+
+Source: https://github.com/RustCrypto/SSH
+
+```text
+Copyright (c) 2024-2026 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
 ## stable_deref_trait (Rust) 1.2.1
 
 License: MIT OR Apache-2.0
@@ -19137,7 +19386,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## tokio (Rust) 1.54.0, tokio-util (Rust) 0.7.20
+## tokio (Rust) 1.55.1, tokio-util (Rust) 0.7.20
 
 License: MIT
 
@@ -21061,7 +21310,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/window-vibrancy.git
 Creator: Person: Daniel Thompson-Yvetot
 ```
 
-## windows (Rust) 0.62.2, windows_aarch64_gnullvm (Rust) 0.42.2, windows_aarch64_gnullvm (Rust) 0.52.6, windows_aarch64_msvc (Rust) 0.42.2, windows_aarch64_msvc (Rust) 0.52.6, windows_i686_gnu (Rust) 0.42.2, windows_i686_gnu (Rust) 0.52.6, windows_i686_gnullvm (Rust) 0.52.6, windows_i686_msvc (Rust) 0.42.2, windows_i686_msvc (Rust) 0.52.6, windows_x86_64_gnu (Rust) 0.42.2, windows_x86_64_gnu (Rust) 0.52.6, windows_x86_64_gnullvm (Rust) 0.42.2, windows_x86_64_gnullvm (Rust) 0.52.6, windows_x86_64_msvc (Rust) 0.42.2, windows_x86_64_msvc (Rust) 0.52.6, windows-collections (Rust) 0.3.2, windows-core (Rust) 0.62.2, windows-future (Rust) 0.3.2, windows-implement (Rust) 0.60.2, windows-interface (Rust) 0.59.3, windows-link (Rust) 0.2.1, windows-numerics (Rust) 0.3.1, windows-result (Rust) 0.4.1, windows-strings (Rust) 0.5.1, windows-sys (Rust) 0.45.0, windows-sys (Rust) 0.52.0, windows-sys (Rust) 0.61.2, windows-targets (Rust) 0.42.2, windows-targets (Rust) 0.52.6, windows-threading (Rust) 0.2.1, windows-version (Rust) 0.1.7
+## windows (Rust) 0.62.2, windows_aarch64_gnullvm (Rust) 0.42.2, windows_aarch64_gnullvm (Rust) 0.52.6, windows_aarch64_msvc (Rust) 0.42.2, windows_aarch64_msvc (Rust) 0.52.6, windows_i686_gnu (Rust) 0.42.2, windows_i686_gnu (Rust) 0.52.6, windows_i686_gnullvm (Rust) 0.52.6, windows_i686_msvc (Rust) 0.42.2, windows_i686_msvc (Rust) 0.52.6, windows_x86_64_gnu (Rust) 0.42.2, windows_x86_64_gnu (Rust) 0.52.6, windows_x86_64_gnullvm (Rust) 0.42.2, windows_x86_64_gnullvm (Rust) 0.52.6, windows_x86_64_msvc (Rust) 0.42.2, windows_x86_64_msvc (Rust) 0.52.6, windows-collections (Rust) 0.3.2, windows-core (Rust) 0.62.2, windows-future (Rust) 0.3.2, windows-implement (Rust) 0.60.2, windows-interface (Rust) 0.59.3, windows-link (Rust) 0.2.1, windows-link (Rust) 0.101.0, windows-numerics (Rust) 0.3.1, windows-result (Rust) 0.4.1, windows-strings (Rust) 0.5.1, windows-sys (Rust) 0.45.0, windows-sys (Rust) 0.52.0, windows-sys (Rust) 0.61.2, windows-targets (Rust) 0.42.2, windows-targets (Rust) 0.52.6, windows-threading (Rust) 0.2.1, windows-version (Rust) 0.1.7
 
 License: MIT OR Apache-2.0
 
@@ -21271,7 +21520,7 @@ Apache License
    limitations under the License.
 ```
 
-## windows (Rust) 0.62.2, windows_aarch64_gnullvm (Rust) 0.42.2, windows_aarch64_gnullvm (Rust) 0.52.6, windows_aarch64_msvc (Rust) 0.42.2, windows_aarch64_msvc (Rust) 0.52.6, windows_i686_gnu (Rust) 0.42.2, windows_i686_gnu (Rust) 0.52.6, windows_i686_gnullvm (Rust) 0.52.6, windows_i686_msvc (Rust) 0.42.2, windows_i686_msvc (Rust) 0.52.6, windows_x86_64_gnu (Rust) 0.42.2, windows_x86_64_gnu (Rust) 0.52.6, windows_x86_64_gnullvm (Rust) 0.42.2, windows_x86_64_gnullvm (Rust) 0.52.6, windows_x86_64_msvc (Rust) 0.42.2, windows_x86_64_msvc (Rust) 0.52.6, windows-collections (Rust) 0.3.2, windows-core (Rust) 0.62.2, windows-future (Rust) 0.3.2, windows-implement (Rust) 0.60.2, windows-interface (Rust) 0.59.3, windows-link (Rust) 0.2.1, windows-numerics (Rust) 0.3.1, windows-result (Rust) 0.4.1, windows-strings (Rust) 0.5.1, windows-sys (Rust) 0.45.0, windows-sys (Rust) 0.52.0, windows-sys (Rust) 0.61.2, windows-targets (Rust) 0.42.2, windows-targets (Rust) 0.52.6, windows-threading (Rust) 0.2.1, windows-version (Rust) 0.1.7
+## windows (Rust) 0.62.2, windows_aarch64_gnullvm (Rust) 0.42.2, windows_aarch64_gnullvm (Rust) 0.52.6, windows_aarch64_msvc (Rust) 0.42.2, windows_aarch64_msvc (Rust) 0.52.6, windows_i686_gnu (Rust) 0.42.2, windows_i686_gnu (Rust) 0.52.6, windows_i686_gnullvm (Rust) 0.52.6, windows_i686_msvc (Rust) 0.42.2, windows_i686_msvc (Rust) 0.52.6, windows_x86_64_gnu (Rust) 0.42.2, windows_x86_64_gnu (Rust) 0.52.6, windows_x86_64_gnullvm (Rust) 0.42.2, windows_x86_64_gnullvm (Rust) 0.52.6, windows_x86_64_msvc (Rust) 0.42.2, windows_x86_64_msvc (Rust) 0.52.6, windows-collections (Rust) 0.3.2, windows-core (Rust) 0.62.2, windows-future (Rust) 0.3.2, windows-implement (Rust) 0.60.2, windows-interface (Rust) 0.59.3, windows-link (Rust) 0.2.1, windows-link (Rust) 0.101.0, windows-numerics (Rust) 0.3.1, windows-result (Rust) 0.4.1, windows-strings (Rust) 0.5.1, windows-sys (Rust) 0.45.0, windows-sys (Rust) 0.52.0, windows-sys (Rust) 0.61.2, windows-targets (Rust) 0.42.2, windows-targets (Rust) 0.52.6, windows-threading (Rust) 0.2.1, windows-version (Rust) 0.1.7
 
 License: MIT OR Apache-2.0
 
@@ -21728,7 +21977,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## zbus (Rust) 5.19.0, zbus_macros (Rust) 5.19.0, zbus_names (Rust) 4.3.5, zvariant (Rust) 5.15.1, zvariant_derive (Rust) 5.15.1
+## zbus (Rust) 5.19.2, zbus_macros (Rust) 5.19.2, zbus_names (Rust) 4.3.5, zvariant (Rust) 5.15.2, zvariant_derive (Rust) 5.15.1
 
 License: MIT
 

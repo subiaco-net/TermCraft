@@ -391,12 +391,12 @@ const fs = require("fs");  // fs, path, os, child_process, net, crypto available
 export function shortcutsHelp(platform) {
   const m = platform === 'darwin' ? '⌘' : 'Ctrl+Shift+';
   const rows = [
-    ['Quick Connect', `${m}Q`], ['Connect (Session Manager)', `${m}O`], ['Local shell tab', `${m}L`], ['SFTP tab', `${m}P`],
+    ['Quick Connect', platform === 'darwin' ? '⌘N' : 'Ctrl+Shift+Q'], ['Connect (Session Manager)', `${m}O`], ['Local shell tab', `${m}L`], ['SFTP tab', `${m}P`],
     ['Clone session', `${m}D`], ['Reconnect', `${m}R`], ['Close tab', `${m}W`], ['Copy / Paste', `${m}C / ${m}V`],
     ['Find', `${m}F`], ['Clear scrollback', `${m}K`], ['Session options', `${m}S`], ['Show / hide Session Manager', platform === 'darwin' ? '⌘⇧M' : 'Ctrl+Shift+M'],
     ['Maximize terminal area', platform === 'darwin' ? '⌘⇧↩' : 'Ctrl+Shift+Enter'],
     ['Layout: Tabs / Stacked / Side by Side / Grid', platform === 'darwin' ? '⌘⌥1 – ⌘⌥4' : 'Toolbar or Window menu'],
-    ['Toggle command window', `${m}E`], ['Broadcast to all tabs', `${m}B`], ['Run script', `${m}J`],
+    ['Toggle command window', `${m}E`], ['Broadcast to all tabs', `${m}B`], ['Run script', platform === 'darwin' ? '⌘⇧J' : 'Ctrl+Shift+J'],
     ['Next / previous tab', platform === 'darwin' ? '⌘⇧] / ⌘⇧[' : 'Ctrl+Tab / Ctrl+Shift+Tab'], ['Font size', platform === 'darwin' ? '⌘= / ⌘- / ⌘0' : 'Ctrl+= / Ctrl+- / Ctrl+0'],
     ['Reconnect a dropped session', 'Enter'], ['Open link in terminal', `${platform === 'darwin' ? '⌘' : 'Ctrl'}+click`],
   ];

@@ -55,7 +55,18 @@ pub async fn connect(session: &Value, ev: EventTx) -> Result<Conn> {
         _ => FlowControl::None,
     };
     let port = tokio::task::spawn_blocking(move || {
-        serialport::new(path, baud).data_bits(data_bits).stop_bits(stop_bits).parity(parity).flow_control(flow).timeout(Duration::from_millis(100)).open()
+        let port = serialport::new(path, baud).data_bits(data_bits).stop_bits(stop_bits).parity(parity).flow_control(flow).timeout(Duration::from_millis(100));
+        // On a reconnect the old connection can hold the port for a moment longer.
+        let mut tries = 0;
+        loop {
+            match port.clone().open() {
+                Err(_) if tries < 4 => {
+                    tries += 1;
+                    std::thread::sleep(Duration::from_millis(150));
+                }
+                r => return r,
+            }
+        }
     })
     .await?
     .map_err(|e| anyhow!("{e}"))?;
@@ -70,7 +81,7 @@ pub async fn connect(session: &Value, ev: EventTx) -> Result<Conn> {
             match reader.read(&mut buf) {
                 Ok(0) => {}
                 Ok(n) => {
-                    let _ = ev_r.send(Event::Data(buf[..n].to_vec()));
+                    ev_r.data_blocking(buf[..n].to_vec());
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::TimedOut || e.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(e) => {
@@ -86,11 +97,31 @@ pub async fn connect(session: &Value, ev: EventTx) -> Result<Conn> {
     let (tx, mut rx) = mpsc::unbounded_channel::<Ctl>();
     std::thread::spawn(move || {
         let mut port = port;
-        while let Some(c) = rx.blocking_recv() {
+        let mut waiting = std::collections::VecDeque::new();
+        'port: while let Some(c) = waiting.pop_front().or_else(|| rx.blocking_recv()) {
             match c {
                 Ctl::Write(d) => {
-                    if port.write_all(&d).is_err() {
-                        break;
+                    let mut left = &d[..];
+                    while !left.is_empty() {
+                        match port.write(left) {
+                            Ok(n) => left = &left[n..],
+                            // A slow line or a device that said "wait": keep trying, but still notice Close.
+                            Err(e) if e.kind() == std::io::ErrorKind::TimedOut || e.kind() == std::io::ErrorKind::Interrupted => {
+                                while let Ok(c) = rx.try_recv() {
+                                    if matches!(c, Ctl::Close) {
+                                        break 'port;
+                                    }
+                                    waiting.push_back(c);
+                                }
+                                if stop.load(Ordering::SeqCst) {
+                                    break 'port;
+                                }
+                            }
+                            Err(e) => {
+                                let _ = ev.send(Event::Error(e.to_string()));
+                                break 'port;
+                            }
+                        }
                     }
                 }
                 Ctl::Break => {

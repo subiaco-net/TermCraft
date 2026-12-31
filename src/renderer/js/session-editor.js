@@ -13,6 +13,20 @@ const ENCODINGS = [['utf-8', 'UTF-8'], ['iso-8859-1', 'ISO-8859-1 (Latin-1)'], [
   ['shift_jis', 'Shift-JIS (receive)'], ['euc-jp', 'EUC-JP (receive)'], ['gbk', 'GBK (receive)'], ['big5', 'Big5 (receive)'], ['euc-kr', 'EUC-KR (receive)'], ['koi8-r', 'KOI8-R (receive)']];
 const BAUD = [300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
 
+const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
+
+/** The form shows defaults merged in. Don't store the ones the user left alone, so changing the
+ *  defaults in Settings still reaches this session. */
+function dropDefaults(out, original, defaults) {
+  for (const group of Object.keys(out)) {
+    if (group === 'auth' || !isObject(out[group]) || !isObject(defaults[group])) continue;
+    for (const [k, v] of Object.entries(out[group])) {
+      const own = isObject(original[group]) && k in original[group];
+      if (!own && JSON.stringify(v) === JSON.stringify(defaults[group][k])) delete out[group][k];
+    }
+  }
+}
+
 export const PROTOCOL_LABEL = { ...Object.fromEntries(PROTOCOLS), rntool: 'Reticulum' };
 
 function folderOptions(tree) {
@@ -55,7 +69,7 @@ export async function editSession(app, original, { title = 'Session Options', pa
     serialPort.value = cur || ports[0]?.path || '';
   };
 
-  const keyFile = input('auth.keyFile', { placeholder: '~/.ssh/id_ed25519' });
+  const keyFile = input('auth.keyFile', { placeholder: 'Default keys in ~/.ssh' });
   const logonScript = input('logonScript', { placeholder: 'Optional .js script to run after connecting' });
   const browse = (target, opts) => h('button.small', {
     type: 'button',
@@ -304,6 +318,7 @@ export async function editSession(app, original, { title = 'Session Options', pa
   delete out.auth.hasPassword;
   delete out.auth.hasPassphrase;
 
+  dropDefaults(out, original || {}, app.settings.defaultSession || {});
   const saved = await window.api.store.saveSession(out);
   await app.reloadTree();
   toast(`Saved "${saved.name}"`);

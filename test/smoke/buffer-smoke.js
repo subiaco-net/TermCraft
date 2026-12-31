@@ -65,9 +65,9 @@ module.exports = async function smoke(win, { store }) {
 
   // Position switch and persistence.
   await js(`[...document.querySelectorAll('.cb-seg button')].find((x) => x.dataset.v === 'bottom').click()`);
-  await sleep(500);
-  b = await box();
-  check('the script buffer can also sit below the terminal', b.y >= b.rowBottom - 2 && b.w >= b.rowW - 2);
+  const below = () => b.y >= b.rowBottom - 2 && b.w >= b.rowW - 2;
+  for (let i = 0; i < 50; i++) { await sleep(100); b = await box(); if (below()) break; }
+  check('the script buffer can also sit below the terminal', below());
   await sleep(1000);
   check('the buffer text is saved', /sleep 1; echo s7/.test((await store.getSettings()).bufferText) && (await store.getSettings()).bufferMode === 'script');
   fs.rmSync(dir, { recursive: true, force: true });

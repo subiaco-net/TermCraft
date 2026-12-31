@@ -299,6 +299,7 @@ export class ScpTab {
 
   retry(job) {
     Object.assign(job, { state: 'queued', done: 0, total: null, error: '', samples: [] });
+    if (this.state === 'connecting') return; // it starts when the connection is up
     if (this.state !== 'connected') this.connect(); else this._pump();
   }
 

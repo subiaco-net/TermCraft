@@ -193,6 +193,55 @@ pub fn platform() -> &'static str {
     }
 }
 
+/// A download on its way to `target`. It is written next to it under a temporary name and takes its
+/// place only when complete, so a transfer that fails leaves an existing file as it was.
+pub struct Incoming {
+    target: PathBuf,
+    pub tmp: PathBuf,
+    done: bool,
+}
+
+impl Incoming {
+    pub fn new(target: &Path) -> std::io::Result<Incoming> {
+        // Through a link, replace the file it points to, not the link.
+        let target = std::fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf());
+        // Replacing a file ignores its mode: respect "read-only" as writing to it would.
+        if std::fs::metadata(&target).is_ok_and(|m| m.permissions().readonly()) {
+            return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, format!("{} is read-only", target.display())));
+        }
+        let tmp = target.with_file_name(format!(".termcraft-{}.part", hex::encode(rand::random::<[u8; 8]>())));
+        Ok(Incoming { target, tmp, done: false })
+    }
+
+    /// Put the finished file in place. Keeps the permissions of a file it replaces.
+    pub fn finish(mut self) -> std::io::Result<()> {
+        if let Ok(m) = std::fs::metadata(&self.target) {
+            let _ = std::fs::set_permissions(&self.tmp, m.permissions());
+        }
+        std::fs::rename(&self.tmp, &self.target)?;
+        self.done = true;
+        Ok(())
+    }
+}
+
+impl Drop for Incoming {
+    fn drop(&mut self) {
+        if !self.done {
+            let _ = std::fs::remove_file(&self.tmp);
+        }
+    }
+}
+
+/// The outcome of a transfer in which some items were skipped: the rest arrived, but it must not
+/// look like a complete success.
+pub fn skipped(problems: &[String]) -> anyhow::Result<()> {
+    match problems {
+        [] => Ok(()),
+        [one] => Err(anyhow::anyhow!("Everything else was transferred, but: {one}")),
+        [first, ..] => Err(anyhow::anyhow!("Everything else was transferred, but {} items failed. First: {first}", problems.len())),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

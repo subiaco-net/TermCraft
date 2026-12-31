@@ -303,7 +303,7 @@ impl BatchRunner {
                     bus.request("prompt", req)
                 }),
             };
-            let (ev, rx) = mpsc::unbounded_channel();
+            let (ev, rx) = crate::proto::events();
             let c = (self.connect)(s.clone(), ctx, ev).await?;
             conn = Some(c.clone());
             run.conns.lock().push(c.clone());

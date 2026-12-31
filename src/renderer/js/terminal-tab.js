@@ -67,7 +67,7 @@ export class TerminalTab {
     const term = new Terminal({
       allowProposedApi: true,
       fontFamily: t.fontFamily || settings.fontFamily,
-      fontSize: t.fontSize || settings.fontSize,
+      fontSize: (t.fontSize || settings.fontSize) + (this.app.fontDelta || 0),
       lineHeight: Number(settings.lineHeight) || 1.15,
       letterSpacing: 0,
       fontWeightBold: 'bold',
@@ -105,8 +105,13 @@ export class TerminalTab {
     term.open(this.termEl);
     this.el.style.background = term.options.theme.background; // fill the padding around the terminal
 
-    term.onData((data) => this._onInput(data));
-    term.onBinary((data) => this._onInput(data));
+    // xterm also "types" its answers to the program's queries (cursor position, device attributes,
+    // focus). Those belong to this terminal only; xterm announces real input just before its data.
+    const core = term._core?.coreService;
+    let typed = !core?.onUserInput;
+    core?.onUserInput?.(() => { typed = true; });
+    term.onData((data) => { this._onInput(data, typed); typed = !core?.onUserInput; });
+    term.onBinary((data) => this._onInput(data, false));
     term.onTitleChange((title) => { this.remoteTitle = title; this.app.renderTabs(); });
     term.onBell(() => { if (this.app.active !== this) { this.activity = true; this.app.renderTabs(); } });
     term.onSelectionChange(() => {
@@ -143,9 +148,9 @@ export class TerminalTab {
     return true;
   }
 
-  _onInput(data) {
+  _onInput(data, typed = true) {
     if (this.cfg.terminal.backspace === 'bs') data = data.replace(/\x7f/g, '\b');
-    if (this.app.broadcast) this.app.broadcastInput(data, this);
+    if (this.app.broadcast && typed) this.app.broadcastInput(data, this);
     else this.send(data);
   }
 
@@ -186,7 +191,7 @@ export class TerminalTab {
   }
 
   copy() {
-    if (this.term.hasSelection()) window.api.clipboard.write(this.term.getSelection());
+    if (this.term.hasSelection()) return window.api.clipboard.write(this.term.getSelection());
   }
 
   fitNow() {
@@ -202,7 +207,9 @@ export class TerminalTab {
 
   focus() { this.term.focus(); }
 
-  async connect() {
+  /** `auto`: an automatic reconnect, which keeps trying while the host can't be reached. */
+  async connect(auto = false) {
+    this.autoConnect = auto === true;
     clearTimeout(this.reconnectTimer);
     this.banner.hidden = true;
     this.fitNow();
@@ -219,9 +226,14 @@ export class TerminalTab {
     window.api.conn.close(this.id);
   }
 
-  write(data) {
+  /** `bytes`: how much connection output this is; reported back once drawn, so a program can't
+   *  run far ahead of the screen (Ctrl+C would take long to show). */
+  write(data, bytes = 0) {
     this.lastOutputAt = Date.now();
-    this.term.write(applyHighlights(data, this.app.highlights));
+    this.term.write(applyHighlights(data, this.app.highlights), bytes ? () => {
+      this.drawn = (this.drawn || 0) + bytes;
+      if (this.drawn >= 65536) { window.api.conn.ack(this.id, this.drawn); this.drawn = 0; }
+    } : undefined);
     if (this.app.active !== this && this.app.settings.tabActivityIndicator && !this.activity) {
       this.activity = true;
       this.app.renderTabs();
@@ -233,11 +245,17 @@ export class TerminalTab {
     if (st.connectedAt) this.connectedAt = st.connectedAt;
     if (st.username) this.username = st.username;
     if (st.state === 'connecting') this.term.write(`\x1b[90m[TermCraft] Connecting to ${st.target}...\x1b[0m\r\n`);
-    if (st.state === 'connected') { this.banner.hidden = true; this.fitNow(); }
+    if (st.state === 'connected') {
+      this.banner.hidden = true;
+      this.lastSize = ''; // the window may have been resized while connecting: send the size again
+      this.fitNow();
+    }
     if (st.state === 'disconnected' || st.state === 'failed') {
       this.connectedAt = null;
       this.logging = false;
-      this._showBanner(st.reconnect);
+      // Keep retrying a host that is still down, but never a login that was refused.
+      const down = this.autoConnect && st.state === 'failed' && !/authentic|login|password|host key|cancel/i.test(st.error || '');
+      this._showBanner(st.reconnect || (down ? Number(this.cfg.reconnect?.delay) || 5 : 0));
     }
     this.app.renderTabs();
     if (this.app.active === this) this.app.updateStatus();
@@ -252,7 +270,7 @@ export class TerminalTab {
       h('button.small', { onclick: () => this.app.closeTab(this) }, 'Close tab'),
     ].filter(Boolean)); // replaceChildren() would render null as the text "null"
     this.banner.hidden = false;
-    if (reconnectDelay) this.reconnectTimer = setTimeout(() => this.connect(), reconnectDelay * 1000);
+    if (reconnectDelay) this.reconnectTimer = setTimeout(() => this.connect(true), reconnectDelay * 1000);
   }
 
   // ---- find bar ----
@@ -344,6 +362,11 @@ export class TerminalTab {
     return lines;
   }
 
+  rename(name) {
+    this.customTitle = this.title = name;
+    this.titleEl.textContent = name;
+  }
+
   applySettings() {
     this.cfg = this.app.effectiveSession(this.session);
     const t = this.cfg.terminal;
@@ -356,7 +379,7 @@ export class TerminalTab {
     this.term.options.cursorStyle = t.cursorStyle || 'block';
     this.term.options.cursorBlink = t.cursorBlink !== false;
     this.term.options.scrollback = Number(t.scrollback) || 10000;
-    this.title = this.session.name || this.session.host || this.title;
+    this.title = this.customTitle || this.session.name || this.session.host || this.title;
     this.titleEl.textContent = this.title;
     this.fitNow();
   }

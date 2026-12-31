@@ -54,7 +54,7 @@ pub async fn open_route(store: &Arc<Mutex<Store>>, session: &Value, ctx: Ctx) ->
     }
     let mut cfg = store.lock().resolve_session(&json!(tunnel))?;
     cfg["forwards"] = json!([]);
-    let (ev, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let (ev, _rx) = crate::proto::events();
     let ssh = connect_client(cfg.clone(), ctx, ev, Mode::Tunnel).await?;
     let via = Some(str_at(&cfg, &["name"])).filter(|n| !n.is_empty()).unwrap_or_else(|| str_at(&cfg, &["host"]));
     Ok(Route { via, ssh: Some(ssh) })
@@ -249,10 +249,13 @@ pub struct RdpTarget {
 
 /// Contents of a .rdp file for the given target and options.
 pub fn rdp_file(t: &RdpTarget) -> String {
+    // One setting per line: a line break in a value would add settings (e.g. sharing local drives).
+    let clean = |v: &str| v.chars().filter(|c| !c.is_control() && !matches!(c, '\u{2028}' | '\u{2029}')).collect::<String>();
+    let (host, username, domain) = (clean(&t.host), clean(&t.username), clean(&t.domain));
     let full = bool_at(&t.rdp, &["fullscreen"]);
-    let mut lines = vec![format!("full address:s:{}:{}", t.host, t.port)];
-    if !t.username.is_empty() {
-        lines.push(format!("username:s:{}", if t.domain.is_empty() { t.username.clone() } else { format!("{}\\{}", t.domain, t.username) }));
+    let mut lines = vec![format!("full address:s:{host}:{}", t.port)];
+    if !username.is_empty() {
+        lines.push(format!("username:s:{}", if domain.is_empty() { username } else { format!("{domain}\\{username}") }));
     }
     lines.push(format!("screen mode id:i:{}", if full { 2 } else { 1 }));
     if !full {
@@ -358,7 +361,12 @@ pub struct RdpService {
 
 impl RdpService {
     pub fn new(bus: Bus, store: Arc<Mutex<Store>>) -> Arc<RdpService> {
-        Arc::new(RdpService { bus, store, sessions: Default::default(), dir: std::env::temp_dir().join("TermCraft-rdp") })
+        Arc::new(RdpService {
+            bus,
+            store,
+            sessions: Default::default(),
+            dir: std::env::temp_dir().join(format!("TermCraft-rdp-{}", hex::encode(rand::random::<[u8; 12]>()))),
+        })
     }
 
     /// Open the tunnel (if any) and launch the RDP client.
@@ -530,6 +538,7 @@ impl RdpService {
         }
         if let Some(f) = e.file {
             let _ = std::fs::remove_file(f);
+            let _ = std::fs::remove_dir(&self.dir); // only when no other tab has a file in it
         }
     }
 
@@ -544,6 +553,20 @@ impl RdpService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rdp_values_cannot_add_settings() {
+        let t = RdpTarget {
+            host: "evil:1\r\ndrivestoredirect:s:*\r\nx:s:".into(),
+            port: 3389,
+            username: "u\nalternate shell:s:x".into(),
+            domain: "d\rx:i:1".into(),
+            rdp: json!({}),
+        };
+        for line in rdp_file(&t).split(['\r', '\n']) {
+            assert!(!["drivestoredirect", "alternate shell", "x:"].iter().any(|k| line.starts_with(k)), "{line}");
+        }
+    }
 
     fn target() -> RdpTarget {
         RdpTarget { host: "win".into(), port: 3389, username: "admin".into(), domain: "CORP".into(), rdp: json!({ "width": 1280, "height": 720 }) }

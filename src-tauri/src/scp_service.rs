@@ -77,7 +77,7 @@ impl ScpService {
                 bus.request("prompt", req)
             }),
         };
-        let (ev, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let (ev, mut rx) = crate::proto::events();
         {
             let me = self.clone();
             let tid = tab_id.to_string();

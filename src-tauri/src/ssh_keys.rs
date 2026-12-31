@@ -135,7 +135,7 @@ pub fn install_command(pub_line: &str) -> Result<String> {
     let k = parse_public_key(pub_line).ok_or_else(|| anyhow!("Not a valid OpenSSH public key"))?;
     let q = format!("'{}'", k["line"].as_str().unwrap()); // PUBKEY_RE rules out quotes, so single-quoting is safe
     Ok(format!(
-        "umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys && if grep -qF {q} ~/.ssh/authorized_keys; then echo TERMCRAFT_KEY_PRESENT; else printf '%s\\n' {q} >> ~/.ssh/authorized_keys && echo TERMCRAFT_KEY_ADDED; fi"
+        "umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys && if grep -qF {q} ~/.ssh/authorized_keys; then echo TERMCRAFT_KEY_PRESENT; else {{ [ -z \"$(tail -c 1 ~/.ssh/authorized_keys)\" ] || echo >> ~/.ssh/authorized_keys; }} && printf '%s\\n' {q} >> ~/.ssh/authorized_keys && echo TERMCRAFT_KEY_ADDED; fi"
     ))
 }
 
@@ -177,5 +177,21 @@ mod tests {
         }
         let (private, _) = generate("ecdsa-256", "t@x", "pw").unwrap();
         assert!(PrivateKey::from_openssh(&private).unwrap().decrypt("pw").is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn installing_a_key_does_not_glue_it_to_the_last_line() {
+        let home_dir = crate::store::tests::tmp("install");
+        fs::create_dir_all(home_dir.join(".ssh")).unwrap();
+        let (_, public) = generate("ed25519", "new@x", "").unwrap();
+        for (before, lines) in [("ssh-ed25519 AAAA old", 2), ("ssh-ed25519 AAAA old\n", 2), ("", 1)] {
+            fs::write(home_dir.join(".ssh/authorized_keys"), before).unwrap();
+            let out = std::process::Command::new("/bin/sh").args(["-c", &install_command(&public).unwrap()]).env("HOME", &home_dir).output().unwrap();
+            assert!(String::from_utf8_lossy(&out.stdout).contains("TERMCRAFT_KEY_ADDED"));
+            let now = fs::read_to_string(home_dir.join(".ssh/authorized_keys")).unwrap();
+            assert_eq!(now.lines().count(), lines, "{now}");
+            assert_eq!(now.lines().last().unwrap(), public.trim());
+        }
     }
 }

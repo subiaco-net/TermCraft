@@ -103,6 +103,7 @@ function makeWin(rq, dataDir) {
     mockDialogs: (answers) => rq({ op: 'mockDialogs', answers }),
     /** Answers for the next native confirmation boxes: 'once' | 'always' | 'cancel'. */
     mockBoxes: (answers) => rq({ op: 'mockBoxes', answers }),
+    drag: (d) => rq({ op: 'drag', ...d }),
     boxCalls: () => rq({ op: 'boxCalls' }),
     /** Record links and folders the app would open instead of opening them. */
     mockShell: () => rq({ op: 'mockShell' }),

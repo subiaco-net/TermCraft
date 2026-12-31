@@ -72,12 +72,19 @@ class App {
     // Older versions stored one theme; move it to Light / Dark / Auto once.
     if (!this.settings.appearance) this.settings = await api.store.saveSettings(appearanceOf(this.settings));
     this._compile();
+    if (this.info.damaged?.length) {
+      setTimeout(() => showDialog({
+        title: 'A Data File Was Damaged', width: 560,
+        body: h('div', {}, h('p', {}, 'TermCraft could not read this file and started without it. Nothing was deleted: it was set aside under this name, so it can be repaired or restored from a backup.'), h('pre.code', {}, this.info.damaged.join('\n'))),
+        buttons: [{ label: 'OK', value: true, primary: true }],
+      }), 500);
+    }
     // xterm measures the font when a terminal opens: load the bundled one first.
     await Promise.all(['400', '700'].map((w) => document.fonts.load(`${w} 14px "JetBrains Mono"`).catch(() => {})));
     this._buildUi();
     this.applyTheme();
 
-    api.conn.onData((tabId, data) => this.tabById(tabId)?.write(data));
+    api.conn.onData((tabId, data, bytes) => this.tabById(tabId)?.write(data, bytes));
     api.conn.onState((tabId, st) => this.tabById(tabId)?.onState(st));
     api.conn.onStatus((tabId, st) => {
       const t = this.tabById(tabId);
@@ -264,7 +271,7 @@ class App {
       h('p.welcome-tag', {}, '> a craft for the command line_'),
       h('p', {}, 'SSH2 · Telnet · Rlogin · Serial · Raw TCP · Local Shell'),
       h('div.welcome-actions', {},
-        h('button.primary', { onclick: () => this.dispatch('quickConnect') }, `Quick Connect  ${m}Q`),
+        h('button.primary', { onclick: () => this.dispatch('quickConnect') }, `Quick Connect  ${this.platform === 'darwin' ? '⌘N' : 'Ctrl+Shift+Q'}`),
         h('button', { onclick: () => this.sm.newSession('') }, 'New Session…'),
         h('button', { onclick: () => this.dispatch('localShell') }, `Local Shell  ${m}L`),
         h('button', { onclick: () => this.dispatch('importSshConfig') }, 'Import ~/.ssh/config')),
@@ -359,7 +366,7 @@ class App {
     const m = /^(?:(ssh2?|telnet|rlogin|raw|vnc|rdp):\/\/)?(?:([^@\s]+)@)?(\[[^\]]+\]|[^:\s]+)(?::(\d+))?$/i.exec(String(target).trim());
     if (!m) { toast(`No session named "${target}"`, 'error'); return null; }
     const protocol = (m[1] || 'ssh2').toLowerCase().replace(/^ssh$/, 'ssh2');
-    return this.openSession({ name: target, protocol, host: m[3], username: m[2] || '', port: Number(m[4]) || DEFAULT_PORTS[protocol] });
+    return this.openSession({ name: target, protocol, host: m[3].replace(/^\[|\]$/g, ''), username: m[2] || '', port: Number(m[4]) || DEFAULT_PORTS[protocol] });
   }
 
   addTab(tab) {
@@ -394,6 +401,7 @@ class App {
       if (!await confirmDialog('Close Tab', `"${tab.displayTitle}" is connected. Disconnect and close it?`, 'Close')) return;
     }
     const i = this.tabs.indexOf(tab);
+    if (i < 0) return; // closed meanwhile (Close pressed twice)
     this.tabs.splice(i, 1);
     tab.dispose();
     if (this.active === tab) {
@@ -419,8 +427,9 @@ class App {
         ondragstart: (e) => e.dataTransfer.setData('text/x-termcraft-tab', String(i)),
         ondragover: (e) => e.preventDefault(),
         ondrop: (e) => {
-          const from = Number(e.dataTransfer.getData('text/x-termcraft-tab'));
-          if (Number.isNaN(from) || from === i) return;
+          const data = e.dataTransfer.getData('text/x-termcraft-tab');
+          const from = Number(data);
+          if (data === '' || !this.tabs[from] || from === i) return; // '': something else was dropped
           const [moved] = this.tabs.splice(from, 1);
           this.tabs.splice(i, 0, moved);
           for (const x of this.tabs) this.workspace.append(x.el);
@@ -458,7 +467,7 @@ class App {
       t.kind === 'terminal' ? { label: 'Connect SFTP Tab', action: () => this.openSftp(t.session), disabled: t.cfg.protocol !== 'ssh2' } : null,
       t.kind === 'terminal' ? { label: 'SCP Transfer Manager', action: () => this.openScp(t.session), disabled: t.cfg.protocol !== 'ssh2' } : null,
       '-',
-      { label: 'Rename Tab…', action: async () => { const { promptDialog } = await import('./dom.js'); const n = await promptDialog('Rename Tab', 'Tab name:', t.title); if (n) { t.title = n; this.renderTabs(); } } },
+      { label: 'Rename Tab…', action: async () => { const { promptDialog } = await import('./dom.js'); const n = await promptDialog('Rename Tab', 'Tab name:', t.title); if (n) { if (t.kind === 'terminal') t.rename(n); else t.title = n; this.renderTabs(); } } },
       t.kind === 'terminal' ? { label: t.logging ? 'Stop Logging' : 'Start Logging', action: () => this.toggleLog(t) } : null,
       ['terminal', 'vnc', 'rdp'].includes(t.kind) ? { label: 'Session Options…', action: () => this.editTabSession(t) } : null,
       '-',
@@ -551,7 +560,8 @@ class App {
     const delay = Number(this.settings.pasteLineDelay) || 0;
     if (delay > 0 && lines.length > 1) {
       for (let i = 0; i < lines.length; i++) {
-        tab.send(lines[i] + (i < lines.length - 1 ? '\r' : ''));
+        const line = lines[i] + (i < lines.length - 1 ? '\r' : '');
+        if (this.broadcast) this.broadcastInput(line); else tab.send(line);
         if (i < lines.length - 1) await new Promise((r) => setTimeout(r, delay));
       }
     } else {
@@ -657,12 +667,12 @@ class App {
     if (t.status?.via) parts.push(h('span', {}, `via ${t.status.via}`));
     const target = t.kind === 'scp' ? (t.info ? `${t.info.username}@${t.info.host}:${t.info.port}${t.info.via ? ` via ${t.info.via}` : ''}` : 'not connected')
       : cfg.protocol === 'serial' ? `${cfg.serial?.path} ${cfg.serial?.baudRate} ${cfg.serial?.dataBits}${(cfg.serial?.parity || 'n')[0].toUpperCase()}${cfg.serial?.stopBits}`
-      : cfg.protocol === 'local' ? (t.status.shell || 'local shell')
+      : cfg.protocol === 'local' ? (t.status?.shell || 'local shell')
       : cfg.protocol === 'rnsh' ? `<${cfg.host}>`
-      : cfg.protocol === 'rntool' ? (t.status.shell || 'Reticulum')
+      : cfg.protocol === 'rntool' ? (t.status?.shell || 'Reticulum')
         : `${t.username || cfg.username ? (t.username || cfg.username) + '@' : ''}${cfg.host}:${cfg.port}`;
     parts.push(h('span', {}, target));
-    if (t.status.cipher) parts.push(h('span', { title: `KEX ${t.status.kex}\nHost key ${t.status.hostKey}\nMAC ${t.status.mac}\nCompression ${t.status.compress}` }, t.status.cipher));
+    if (t.status?.cipher) parts.push(h('span', { title: `KEX ${t.status.kex}\nHost key ${t.status.hostKey}\nMAC ${t.status.mac}\nCompression ${t.status.compress}` }, t.status.cipher));
     if (t.kind === 'terminal') {
       parts.push(h('span', {}, `${t.term.cols}×${t.term.rows}`));
       parts.push(h('span', {}, cfg.terminal.termType));
@@ -713,7 +723,7 @@ class App {
       case 'paste':
         if (inField) return document.execCommand('insertText', false, await api.clipboard.read());
         return this.paste();
-      case 'copyPaste': term?.copy(); return this.paste();
+      case 'copyPaste': await term?.copy(); return this.paste();
       case 'pasteSingle': return this.paste(t, { singleLine: true });
       case 'selectAll':
         if (inField) return field.select();
@@ -773,7 +783,7 @@ class App {
         if (r == null) return;
         await this.reloadTree();
         toast(`Imported ${r.count} sessions`);
-        if (r.cleared) toast(`For safety, logon scripts and local shell commands were removed from ${r.cleared} imported session(s). Review them in Session Options.`, 'warn', 8000);
+        if (r.cleared) toast(`For safety, settings that act on this computer (scripts, local commands, log files, agent, X11 and port forwarding) were turned off in ${r.cleared} imported session(s). Review them in Session Options.`, 'warn', 8000);
         return;
       }
       case 'exportSessions': {
