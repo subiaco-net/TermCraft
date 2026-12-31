@@ -5,8 +5,8 @@
   "description": "Free and open-source terminal and session manager: SSH2, Telnet, Rlogin, Serial, Raw TCP, local shells, SFTP, SCP, VNC and RDP, with tabs, port forwarding, jump hosts, button bars and scripting. Built with Rust and Tauri.",
   "author": {
     "name": "Gabriel Moreno",
-    "email": "22067417+figgarden@users.noreply.github.com",
-    "url": "https://github.com/figgarden"
+    "email": "22067417+subiaco-net@users.noreply.github.com",
+    "url": "https://github.com/subiaco-net"
   },
   "license": "GPL-2.0-or-later",
   "scripts": {
@@ -49,13 +49,13 @@
     "tauri",
     "rust"
   ],
-  "homepage": "https://github.com/figgarden/TermCraft",
+  "homepage": "https://github.com/subiaco-net/TermCraft",
   "repository": {
     "type": "git",
-    "url": "https://github.com/figgarden/TermCraft.git"
+    "url": "https://github.com/subiaco-net/TermCraft.git"
   },
   "bugs": {
-    "url": "https://github.com/figgarden/TermCraft/issues"
+    "url": "https://github.com/subiaco-net/TermCraft/issues"
   },
   "allowScripts": {
     "ssh2@1.17.0": true,

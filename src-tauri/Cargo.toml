@@ -4,7 +4,7 @@ version = "0.3.0"
 description = "Free and open-source terminal and session manager"
 authors = ["Gabriel Moreno and contributors"]
 license = "GPL-2.0-or-later"
-repository = "https://github.com/figgarden/TermCraft"
+repository = "https://github.com/subiaco-net/TermCraft"
 edition = "2024"
 rust-version = "1.85"
 
