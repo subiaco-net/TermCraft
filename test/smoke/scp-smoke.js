@@ -19,6 +19,7 @@ function startServer(root, stats) {
       client.on('session', (accept) => accept().on('exec', (acc, rej, info) => {
         const ch = acc();
         const proc = spawn('/bin/sh', ['-c', info.command], { cwd: root, env: { ...process.env, HOME: root } });
+        proc.stdin.on('error', () => {}); // the program may end first, e.g. when a transfer is cancelled
         ch.pipe(proc.stdin);
         proc.stdout.pipe(ch, { end: false });
         proc.stderr.pipe(ch.stderr, { end: false });

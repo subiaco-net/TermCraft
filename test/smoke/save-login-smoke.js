@@ -50,7 +50,7 @@ module.exports = async function smoke(win, { store, control }) {
 
   check('password prompt shown', await waitModal(/Password/));
   check('password prompt offers "Save login"', /Save login/.test(await js(`document.querySelector('.save-login')?.textContent || ''`)));
-  await js(`document.querySelector('.save-login input').click()`);
+  await js(`document.querySelector('.save-login input').checked = true`);
   await js(`document.querySelector('.modal input[type=password]').value = 'secret'`);
   await shot('02-password-save');
   await js(`document.querySelector('.modal-footer .primary').click()`);

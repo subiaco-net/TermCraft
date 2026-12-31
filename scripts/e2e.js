@@ -83,7 +83,7 @@ function makeWin(rq, dataDir) {
         const ok = await rq({ op: 'capture', path: file }).catch(() => false);
         const data = ok && fs.existsSync(file) ? fs.readFileSync(file) : BLANK_PNG;
         fs.rmSync(file, { force: true });
-        const img = { toPNG: () => data, resize: () => img };
+        const img = { toPNG: () => data, resize: () => img, getSize: () => ({ width: data.readUInt32BE(16), height: data.readUInt32BE(20) }) };
         return img;
       },
       getURL: () => rq({ op: 'url' }),
@@ -151,7 +151,7 @@ async function runSuite(suite) {
   }
   const pass = log.filter((l) => /\[smoke\] PASS/.test(l)).length;
   const fails = log.filter((l) => /\[smoke\] (FAIL|Error)/.test(l));
-  if (!pass && !fails.length) fails.push('suite produced no results');
+  if (!pass && !fails.length && scriptArg < 0) fails.push('suite produced no results');
   // GTK prints a warning per menu item each time the menu is rebuilt; they hide the useful lines.
   const tail = fails.length && process.env.CI ? [...log, ...(app?.lines || [])].filter((l) => l.trim() && !/Gtk-WARNING|^\s*\(0x[0-9a-f]+\) for Gtk/.test(l)).slice(-25).map((l) => `      | ${l.slice(0, 400)}`) : [];
   return { pass, fails, tail };

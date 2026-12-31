@@ -29,6 +29,7 @@ function startServer(root, stats) {
       const ch = acc();
       const proc = spawn(SFTP_SERVER, [], { cwd: root });
       stats.kill = () => client.end();
+      proc.stdin.on('error', () => {}); // the program may end first, e.g. when a transfer is cancelled
       ch.pipe(proc.stdin);
       proc.stdout.pipe(ch);
       ch.on('close', () => proc.kill());

@@ -103,21 +103,26 @@ module.exports = async function smoke(win, { store }) {
   await js(`void window.termcraft.openSession(window.termcraft.tree.sessions.find((s) => s.id === '${sess.id}'))`);
 
   check('VNC password prompt shown', await waitFor(`/VNC login/.test(document.querySelector('.modal-header span')?.textContent || '')`));
-  await js(`(() => { document.querySelector('.modal input[type=password]').value = 'hunter2'; document.querySelector('.save-login input').click(); document.querySelector('.modal-footer .primary').click(); })()`);
+  await js(`(() => { document.querySelector('.modal input[type=password]').value = 'hunter2'; document.querySelector('.save-login input').checked = true; document.querySelector('.modal-footer .primary').click(); })()`);
   check('connected', await waitFor(`window.termcraft.active.state === 'connected'`));
   check('server saw authentication', stats.authed === 1);
   check('desktop name shown in tab', await waitFor(`window.termcraft.active.displayTitle === 'TermCraft Test Desktop'`));
-  await sleep(800);
-  const pixel = await js(`(() => { const c = document.querySelector('.vnc-screen canvas'); const x = c.getContext('2d'); const p = x.getImageData(20, 20, 1, 1).data; const q = x.getImageData(20, c.height - 20, 1, 1).data; return [c.width, c.height, ...p.slice(0, 3), ...q.slice(0, 3)].join(','); })()`);
-  check(`framebuffer drawn (${pixel})`, pixel === `${W},${H},226,169,59,239,229,207`);
+  // The picture arrives after the name; how long that takes depends on the computer.
+  const readPixel = () => js(`(() => { const c = document.querySelector('.vnc-screen canvas'); const x = c.getContext('2d'); const p = x.getImageData(20, 20, 1, 1).data; const q = x.getImageData(20, c.height - 20, 1, 1).data; return [c.width, c.height, ...p.slice(0, 3), ...q.slice(0, 3)].join(','); })()`);
+  const want = `${W},${H},226,169,59,239,229,207`;
+  const t0 = Date.now();
+  let pixel = await readPixel();
+  while (pixel !== want && Date.now() - t0 < 15000) { await sleep(100); pixel = await readPixel(); }
+  check(`framebuffer drawn (${pixel}) after ${Date.now() - t0} ms, frame sent: ${stats.sentFrame}`, pixel === want);
   await shot('01-vnc');
 
   // Typing goes to the remote desktop.
   await js(`window.termcraft.active.rfb.sendKey(0x61, 'KeyA')`);
-  await sleep(200);
+  for (let i = 0; i < 50 && stats.keys < 2; i++) await sleep(100);
   check('keystrokes reach the server', stats.keys >= 2);
 
-  const saved = (await store.getTree()).sessions.find((s) => s.id === sess.id);
+  let saved;
+  for (let i = 0; i < 50 && !saved?.auth?.hasPassword; i++) { saved = (await store.getTree()).sessions.find((s) => s.id === sess.id); await sleep(100); }
   check('VNC login saved (encrypted)', saved?.auth.hasPassword === true && !fs.readFileSync(store.files.sessions, 'utf8').includes('hunter2'));
 
   // Reconnect: no prompt this time.
