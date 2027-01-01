@@ -1283,8 +1283,8 @@ impl App {
         }
         #[cfg(target_os = "macos")]
         {
-            // The toolbar is the title bar (window controls inset into it), like native Mac apps.
-            b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(14.0, 14.0));
+            // The page draws the title bar (.title-strip in app.css); the window buttons sit in it.
+            b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(12.0, 17.0));
         }
         let w = b.build()?;
         self.refresh_menu();

@@ -48,10 +48,29 @@ module.exports = async function smoke(win) {
   check(`each terminal resized to its pane (rows: ${rows})`, rows.split(',').every((r) => Number(r) < 25));
   await shot('01-stacked-collapsed-sidebar');
 
+  // macOS: the title strip moves the window, and double-clicking it zooms.
+  if (process.platform === 'darwin') {
+    const at = (sel) => js(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('[data-tauri-drag-region]'); })()`);
+    check('title strip can be grabbed', await at('.title-strip'));
+    check('title strip shows the session', await js(`document.querySelector('.title-text').textContent === document.title`));
+    const zoom = () => js(`(() => { const el = document.querySelector('.title-strip'); for (const type of ['mousedown', 'mouseup']) el.dispatchEvent(new MouseEvent(type, { bubbles: true, composed: true, button: 0, detail: 2, clientX: 300, clientY: 10 })); })()`);
+    const size = () => js(`innerWidth + 'x' + innerHeight`);
+    const before = await size();
+    await zoom();
+    await sleep(1000);
+    const zoomed = await size();
+    check(`double-click zooms the window (${before} → ${zoomed})`, zoomed !== before);
+    await zoom();
+    await sleep(1000);
+    win.setSize(1280, 800);
+    await sleep(500);
+  }
+
   // Maximize terminal area hides every panel.
   await js(`window.termcraft.dispatch('focusMode')`);
   await sleep(600);
   check('toolbar hidden in focus mode', await js(`getComputedStyle(document.querySelector('.toolbar')).display === 'none'`));
+  if (process.platform === 'darwin') check('title strip stays in focus mode', await js(`document.querySelector('.title-strip').offsetHeight > 20`));
   await shot('02-maximized-stacked');
   await js(`document.querySelector('.exit-focus').click()`);
   await sleep(400);

@@ -104,7 +104,6 @@ input[type=color] { width: 40px; height: 24px; padding: 0; border: 1px solid var
   border-bottom: 1px solid var(--border);
   flex-wrap: wrap;
 }
-html[data-platform="darwin"] .toolbar { padding-left: 8px; }
 .tb {
   background: transparent;
   border: 1px solid transparent;
@@ -652,10 +651,17 @@ textarea.mono { font-size: 12px; width: 100%; }
 .icon { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .icon-record path, .icon-play path { fill: currentColor; stroke: none; }
 
-/* Toolbar: calm buttons that light up on hover; on macOS it is the title bar. */
+/* macOS title strip: holds the window buttons, moves the window, stays in reach above dialogs
+ * and when the terminal area is maximized. */
+html[data-platform="darwin"] { --title-h: 30px; --chrome-h: 38px; }
+.title-strip { flex: none; display: flex; align-items: center; justify-content: center; height: var(--title-h); padding: 0 84px; background: var(--bg-2); cursor: default; user-select: none; -webkit-user-select: none; }
+.title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--fg-dim); }
+html[data-platform="darwin"] .modal-backdrop { top: var(--title-h); }
+html[data-platform="darwin"] .modal { max-height: calc(100vh - var(--title-h) - 32px); }
+
+/* Toolbar: calm buttons that light up on hover. */
 .toolbar { gap: 2px; min-height: var(--chrome-h); padding: 6px 10px; flex-wrap: nowrap; overflow: hidden; }
-html[data-platform="darwin"] .toolbar { padding-left: 82px; -webkit-app-region: drag; }
-html[data-platform="darwin"] .toolbar :is(button, input, select, .segmented) { -webkit-app-region: no-drag; }
+html[data-platform="darwin"] .toolbar { padding: 0 8px 6px; }
 .tb { display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 7px; border: none; border-radius: var(--radius); color: var(--fg-dim); transition: background .12s, color .12s; }
 .tb:hover { background: var(--bg-hover); color: var(--fg); border-color: transparent; }
 .tb:active { transform: translateY(.5px); }

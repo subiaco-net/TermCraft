@@ -2,6 +2,14 @@
 
 All notable changes to TermCraft are documented here. This project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- macOS: a title bar above the toolbar shows the active session and moves the window; double-click it to zoom. It stays in reach while a dialog is open or the terminal area is maximized. Gaps between toolbar buttons move the window too.
+
+### Fixed
+- macOS: the window could not be moved by dragging its top edge.
+
 ## [0.3.1] — 2026-12-31
 
 ### Fixed

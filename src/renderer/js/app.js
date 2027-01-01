@@ -187,6 +187,12 @@ class App {
         onclick: () => this.setLayout(value),
       }, label)));
 
+    // macOS: a title strip to move the window by; it holds the window buttons. Windows and Linux
+    // have a native title bar. Tauri handles data-tauri-drag-region (double-click zooms), and only
+    // on the element clicked, so buttons inside a drag region keep working.
+    const mac = this.platform === 'darwin';
+    this.titleText = h('span.title-text', {}, 'TermCraft');
+    this.titleStrip = mac ? h('div.title-strip', { dataset: { tauriDragRegion: 'deep' } }, this.titleText) : null;
     const toolbar = h('header.toolbar', {},
       tb(icon('sidebar'), 'Toggle Session Manager', 'toggleSessionManager'),
       tb(icon('bolt'), 'Quick Connect', 'quickConnect'),
@@ -211,6 +217,8 @@ class App {
       this.quickInput,
       tb(icon('sliders'), 'Session options', 'sessionOptions'),
       tb(icon('gear'), 'Settings', 'globalOptions'));
+    // The toolbar's gaps move the window too.
+    if (mac) for (const el of [toolbar, ...toolbar.querySelectorAll('.tb-sep, .tb-flex')]) el.dataset.tauriDragRegion = '';
 
     this.smEl = h('aside.session-manager', { 'aria-label': 'Session Manager' });
     this.splitter = h('div.splitter', { title: 'Drag to resize' });
@@ -233,6 +241,7 @@ class App {
     this.workRow = h('div.work-row', {}, this.workspace);
     this.center = h('div.center', {}, this.tabbar, this.workRow, this.buttonBar);
     const center = this.center;
+    if (this.titleStrip) document.body.append(this.titleStrip);
     document.body.append(toolbar, h('div.body', {}, this.smRail, this.smEl, this.splitter, center), this.statusBar, this.exitFocusBtn);
 
     this.sm = new SessionManager(this, this.smEl);
@@ -456,6 +465,7 @@ class App {
       if (tabEl && bg) { tabEl.style.setProperty('--term-bg', bg); tabEl.style.setProperty('--fg-tab', t.term.options.theme.foreground); }
     }
     document.title = this.active ? `${this.active.displayTitle} — TermCraft` : 'TermCraft';
+    this.titleText.textContent = document.title;
     this.logBtn.classList.toggle('on', !!this.active?.logging);
   }
 
